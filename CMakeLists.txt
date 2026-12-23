@@ -11,6 +11,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(CTest)
+find_package(X11 REQUIRED)
 include(cmake/Dependencies.cmake)
 
 add_library(pipopipo_warnings INTERFACE)
@@ -39,10 +40,11 @@ target_include_directories(pipopipo_juce SYSTEM
                            INTERFACE $<TARGET_PROPERTY:pipopipo_juce,INCLUDE_DIRECTORIES>)
 
 add_executable(pipopipo src/main.cpp src/host/editor.cpp src/host/environment.cpp
-                         src/host/plugin_host.cpp src/host/renderer.cpp)
+                         src/host/plugin_host.cpp src/host/renderer.cpp
+                         src/host/window_identity.cpp)
 target_compile_definitions(pipopipo PRIVATE PIPOPIPO_VERSION="${PROJECT_VERSION}")
 target_link_libraries(pipopipo PRIVATE pipopipo_warnings pipopipo_core pipopipo_juce
-                                       CLI11::CLI11)
+                                       CLI11::CLI11 X11::X11)
 
 if(BUILD_TESTING)
   add_executable(unit_tests tests/instrument_test.cpp tests/score_test.cpp)

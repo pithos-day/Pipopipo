@@ -6,6 +6,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 
 #include "host/plugin_host.hpp"
+#include "host/window_identity.hpp"
 
 namespace pipopipo {
 namespace {
@@ -124,6 +125,7 @@ public:
         setUsingNativeTitleBar(true);
         setContentNonOwned(&content, true);
         centreWithSize(getWidth(), getHeight());
+        setWindowIdentity(reinterpret_cast<unsigned long>(getWindowHandle()), title.toStdString());
         setVisible(true);
     }
 

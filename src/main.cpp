@@ -1,4 +1,3 @@
-#include <clocale>
 #include <cstdio>
 #include <exception>
 #include <functional>
@@ -65,9 +64,6 @@ void editInstrument(PluginHost& host, const InstrumentStore& instruments, const 
 } // namespace
 
 int main(int argc, char** argv) {
-    // ウィンドウのタイトルの文字コード変換に使われる。数値の書式は変えない
-    std::setlocale(LC_CTYPE, "");
-
     CLI::App app{"AI が書いた譜面を VST 音源で鳴らすヘッドレス DAW"};
     app.set_version_flag("--version", PIPOPIPO_VERSION);
     app.require_subcommand(1);
