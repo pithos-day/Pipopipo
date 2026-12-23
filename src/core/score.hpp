@@ -1,7 +1,5 @@
 #pragma once
 
-#include <array>
-#include <cstdint>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -14,16 +12,22 @@
 
 namespace pipopipo {
 
+// MIDI の既定。多くの音源がこの幅で反応する
+inline constexpr double bendRangeSemitones = 2;
+
 struct Note {
-    double start = 0;  // 拍
-    double length = 0; // 拍
-    int pitch = 0;     // MIDI ノート番号 (C4 = 60)
-    int velocity = 0;  // 1-127
+    double start = 0;              // 拍
+    double length = 0;             // 拍
+    int pitch = 0;                 // MIDI ノート番号 (C4 = 60)
+    int velocity = 0;              // 1-127
+    std::string articulation = {}; // 空なら、トラックの instrument で鳴らす
+    Curve bend = {};               // この音だけのピッチベンド。拍は音の頭から数える
 };
 
 struct Track {
     std::string name;
     std::string instrument;
+    std::map<std::string, std::string> articulations; // 奏法の名前と、その楽器
     double gainDb = 0;
     double pan = 0;    // -1 (左) から 1 (右)
     double reverb = 0; // リバーブに送る量。0 (なし) から 1
@@ -67,11 +71,6 @@ struct Score {
     bool loops() const { return end && end->mode == Ending::Mode::loop; }
 };
 
-struct MidiEvent {
-    double seconds = 0;
-    std::array<std::uint8_t, 3> data{};
-};
-
 // 見つかった問題を 1 行に 1 つずつ、すべて並べる。AI がまとめて直せるようにするため
 class ScoreError : public std::runtime_error {
     using std::runtime_error::runtime_error;
@@ -81,8 +80,6 @@ Score parseScore(std::string_view json);
 
 // "C4" "F#3" "Bb5" を MIDI ノート番号にする。読めなければ -1
 int parsePitch(std::string_view name);
-
-std::vector<MidiEvent> toMidiEvents(const Track& track, const TempoMap& tempo);
 
 // 音源を鳴らす長さ (秒)。余韻を含む
 double durationSeconds(const Score& score);

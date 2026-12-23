@@ -4,6 +4,8 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include "core/layer.hpp"
+#include "core/midi.hpp"
 #include "core/score.hpp"
 
 using namespace pipopipo;
@@ -68,7 +70,7 @@ TEST_CASE("sync は区間を伸縮して秒に合わせ、最後の点より後�
 TEST_CASE("音、CC、ベンドが同じテンポの変化に従う") {
     const auto score = scoreWith(R"("tempo": [[0, 60], [4, 120]], "sync": [[8, 6.5], [12, 9]], )");
     double noteOn = 0, noteOff = 0, lastBend = 0;
-    for (const auto& event : toMidiEvents(score.tracks[0], score.tempo)) {
+    for (const auto& event : toMidiEvents(splitLayers(score.tracks[0], score.tempo).at(0), score.tempo)) {
         if (event.data[0] == 0x90)
             noteOn = event.seconds;
         else if (event.data[0] == 0x80)

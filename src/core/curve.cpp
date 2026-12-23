@@ -17,4 +17,14 @@ double interpolate(const Curve& curve, double beat) {
     return std::lerp(previous.value, next->value, (beat - previous.beat) / (next->beat - previous.beat));
 }
 
+double valueBefore(const Curve& curve, double beat) {
+    const auto next =
+        std::lower_bound(curve.begin(), curve.end(), beat,
+                         [](const ControlPoint& point, double value) { return point.beat < value; });
+    if (next == curve.begin() || next == curve.end())
+        return interpolate(curve, beat);
+    const auto& previous = *(next - 1);
+    return std::lerp(previous.value, next->value, (beat - previous.beat) / (next->beat - previous.beat));
+}
+
 } // namespace pipopipo

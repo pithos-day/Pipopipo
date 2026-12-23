@@ -11,16 +11,12 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/layer.hpp"
+
 namespace pipopipo {
 namespace {
 
 using Json = nlohmann::json;
-
-constexpr double controlStepBeats = 1.0 / 24;
-// 音程の滑らかさは耳につきやすいので、CC より細かく刻む
-constexpr double bendStepBeats = 1.0 / 192;
-// MIDI の既定。多くの音源がこの幅で反応する
-constexpr double bendRangeSemitones = 2;
 
 class Reader {
 public:
@@ -87,9 +83,28 @@ constexpr double maxTempo = 400;
 // tempo を手で合わせていれば、これより大きくずれることはまずない
 constexpr double maxQuietStretch = 0.1;
 
-std::optional<Note> readNote(Reader& reader, const Json& json, const std::string& path) {
-    if (!json.is_array() || json.size() != 4) {
-        reader.fail(path, "[開始拍, 長さ, 音程, ベロシティ] の形ではありません");
+Curve readCurve(Reader& reader, const Json& points, const std::string& path, double min, double max);
+
+// 音の 5 番目に書く、奏法とベンド
+void readNoteOptions(Reader& reader, const Json& json, const std::string& path, const Track& track,
+                     Note& note) {
+    if (!reader.object(json, path, {"articulation", "bend"}))
+        return;
+    if (json.contains("articulation")) {
+        note.articulation = reader.text(json, "articulation", path);
+        if (!note.articulation.empty() && !track.articulations.contains(note.articulation))
+            reader.fail(path + ".articulation", "articulations にない奏法です: " + note.articulation);
+    }
+    // トラックのベンドと足した値の範囲は、後でまとめて確かめる
+    if (json.contains("bend"))
+        note.bend =
+            readCurve(reader, json["bend"], path + ".bend", -2 * bendRangeSemitones, 2 * bendRangeSemitones);
+}
+
+std::optional<Note> readNote(Reader& reader, const Json& json, const std::string& path, const Track& track) {
+    if (!json.is_array() || (json.size() != 4 && json.size() != 5)) {
+        reader.fail(path,
+                    "[開始拍, 長さ, 音程, ベロシティ] か、その後に {奏法とベンド} を足した形ではありません");
         return std::nullopt;
     }
     Note note;
@@ -103,6 +118,8 @@ std::optional<Note> readNote(Reader& reader, const Json& json, const std::string
         note.pitch = static_cast<int>(reader.number(json[2], at(path, 2), 0, 127));
     }
     note.velocity = static_cast<int>(reader.number(json[3], at(path, 3), 1, 127));
+    if (json.size() == 5)
+        readNoteOptions(reader, json[4], at(path, 4), track, note);
     return note;
 }
 
@@ -207,9 +224,33 @@ void checkOverlaps(Reader& reader, const Track& track, const std::string& path) 
                                   Json(notes[i].start).dump() + " 拍目で前の音と重なっています");
 }
 
+void readArticulations(Reader& reader, const Json& json, const std::string& path, Track& track) {
+    if (!json.is_object()) {
+        reader.fail(path, "{\"奏法\": \"楽器\", ...} の形ではありません");
+        return;
+    }
+    for (const auto& [name, instrument] : json.items())
+        track.articulations[name] = reader.text(json, name.c_str(), path);
+}
+
+// トラックのベンドは奏法が違っても全部の音に、音ごとのベンドはその音だけに効く。足した値を確かめる
+void checkBends(Reader& reader, const Track& track, const std::string& path) {
+    for (std::size_t i = 0; i < track.notes.size(); ++i) {
+        const auto& note = track.notes[i];
+        for (const auto& point : totalBend(track, note, note.start + note.length))
+            if (std::abs(point.value) > bendRangeSemitones + 1e-9) {
+                reader.fail(at(path, i), "トラックと音のベンドの合計が " + Json(point.beat).dump() +
+                                             " 拍目で ±2 半音を超えています: " + Json(point.value).dump());
+                break;
+            }
+    }
+}
+
 Track readTrack(Reader& reader, const Json& json, const std::string& path) {
     Track track;
-    if (!reader.object(json, path, {"name", "instrument", "gainDb", "pan", "reverb", "notes", "cc", "bend"}))
+    if (!reader.object(
+            json, path,
+            {"name", "instrument", "articulations", "gainDb", "pan", "reverb", "notes", "cc", "bend"}))
         return track;
     track.name = reader.text(json, "name", path);
     // 出力ファイル名になるため
@@ -217,6 +258,8 @@ Track readTrack(Reader& reader, const Json& json, const std::string& path) {
         track.name == "reverb")
         reader.fail(path + ".name", "ファイル名に使えない名前です: " + track.name);
     track.instrument = reader.text(json, "instrument", path);
+    if (json.contains("articulations"))
+        readArticulations(reader, json["articulations"], path + ".articulations", track);
     track.gainDb = reader.number(json, "gainDb", path, 0, -60, 24);
     track.pan = reader.number(json, "pan", path, 0, -1, 1);
     track.reverb = reader.number(json, "reverb", path, 0, 0, 1);
@@ -225,13 +268,14 @@ Track readTrack(Reader& reader, const Json& json, const std::string& path) {
         return track;
     }
     for (std::size_t i = 0; i < json["notes"].size(); ++i)
-        if (const auto note = readNote(reader, json["notes"][i], at(path + ".notes", i)))
+        if (const auto note = readNote(reader, json["notes"][i], at(path + ".notes", i), track))
             track.notes.push_back(*note);
     checkOverlaps(reader, track, path + ".notes");
     if (json.contains("cc"))
         readControls(reader, json["cc"], path + ".cc", track);
     if (json.contains("bend"))
         track.bend = readCurve(reader, json["bend"], path + ".bend", -bendRangeSemitones, bendRangeSemitones);
+    checkBends(reader, track, path + ".notes");
     return track;
 }
 
@@ -305,24 +349,6 @@ std::optional<Master> readMaster(Reader& reader, const Json& json, const std::st
     return master;
 }
 
-// 折れ線を細かい段に分け、値が変わるところだけを渡す
-template <typename Convert, typename Add>
-void sampleCurve(const Curve& curve, double stepBeats, Convert convert, Add add) {
-    int previous = -1;
-    const auto sample = [&](double beat) {
-        const int value = convert(interpolate(curve, beat));
-        if (value != previous)
-            add(beat, value);
-        previous = value;
-    };
-    // 最初の点より前から鳴る音にも、最初の値を効かせる
-    sample(0);
-    const auto steps = static_cast<int>((curve.back().beat - curve.front().beat) / stepBeats);
-    for (int i = 0; i <= steps; ++i)
-        sample(curve.front().beat + i * stepBeats);
-    sample(curve.back().beat);
-}
-
 } // namespace
 
 int parsePitch(std::string_view name) {
@@ -382,50 +408,13 @@ Score parseScore(std::string_view text) {
         }
     }
     reader.throwIfFailed();
+    for (std::size_t i = 0; i < score.tracks.size(); ++i)
+        if (const auto beat = findCrowdedBend(score.tracks[i], score.tempo))
+            reader.fail(at("tracks", i) + ".notes",
+                        Json(*beat).dump() + " 拍目で、別々にベンドする音が多すぎます。同じ奏法で同時に"
+                                             "鳴らせるのは 4 つまでです");
+    reader.throwIfFailed();
     return score;
-}
-
-std::vector<MidiEvent> toMidiEvents(const Track& track, const TempoMap& tempo) {
-    // 同じ時刻では、前の音を止める → CC とピッチベンド → 次の音の順に送る
-    enum Order { noteOff, control, noteOn };
-    struct Pending {
-        double beat;
-        Order order;
-        std::array<std::uint8_t, 3> data;
-    };
-    const auto byte = [](int value) { return static_cast<std::uint8_t>(value); };
-
-    std::vector<Pending> pending;
-    for (const auto& note : track.notes) {
-        pending.push_back({note.start, noteOn, {0x90, byte(note.pitch), byte(note.velocity)}});
-        pending.push_back({note.start + note.length, noteOff, {0x80, byte(note.pitch), 0}});
-    }
-    for (const auto& [number, curve] : track.controls) {
-        sampleCurve(
-            curve, controlStepBeats, [](double value) { return static_cast<int>(std::lround(value)); },
-            [&, id = byte(number)](double beat, int value) {
-                pending.push_back({beat, control, {0xB0, id, byte(value)}});
-            });
-    }
-    if (!track.bend.empty())
-        sampleCurve(
-            track.bend, bendStepBeats,
-            [](double semitones) {
-                return std::min(16383,
-                                static_cast<int>(std::lround(8192 + semitones / bendRangeSemitones * 8192)));
-            },
-            [&](double beat, int value) {
-                pending.push_back({beat, control, {0xE0, byte(value & 0x7F), byte(value >> 7)}});
-            });
-    std::stable_sort(pending.begin(), pending.end(), [](const Pending& a, const Pending& b) {
-        return std::tie(a.beat, a.order) < std::tie(b.beat, b.order);
-    });
-
-    std::vector<MidiEvent> events;
-    events.reserve(pending.size());
-    for (const auto& event : pending)
-        events.push_back({tempo.secondsAt(event.beat), event.data});
-    return events;
 }
 
 double durationSeconds(const Score& score) {

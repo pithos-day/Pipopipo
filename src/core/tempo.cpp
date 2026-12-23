@@ -14,17 +14,6 @@ double rampSeconds(double beats, double from, double to) {
     return std::abs(change) < 1e-9 ? constant : constant * std::log1p(change) / change;
 }
 
-// 値が飛ぶ拍では、飛ぶ前の値を返す
-double valueBefore(const Curve& curve, double beat) {
-    const auto next =
-        std::lower_bound(curve.begin(), curve.end(), beat,
-                         [](const ControlPoint& point, double value) { return point.beat < value; });
-    if (next == curve.begin() || next == curve.end())
-        return interpolate(curve, beat);
-    const auto& previous = *(next - 1);
-    return std::lerp(previous.value, next->value, (beat - previous.beat) / (next->beat - previous.beat));
-}
-
 } // namespace
 
 TempoMap::TempoMap(double beatsPerMinute) : TempoMap(Curve{{0, beatsPerMinute}}, {}) {}

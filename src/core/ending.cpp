@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
-#include <set>
 
 namespace pipopipo {
 namespace {
@@ -11,7 +10,6 @@ namespace {
 constexpr double loopTailFadeSeconds = 0.5;
 // reverbSeconds は 60 dB 下がるまでの時間。重ねても分からない 90 dB まで待つ
 constexpr double reverbTailScale = 1.5;
-constexpr std::uint8_t sustainPedal = 64;
 
 std::size_t toSamples(double seconds) {
     return static_cast<std::size_t>(std::lround(seconds * sampleRate));
@@ -66,29 +64,6 @@ void fitLength(StereoSignal& signal, const Score& score) {
 void fadeEnding(StereoSignal& signal, const Score& score) {
     if (score.end && !score.loops())
         fadeOut(signal, score.end->fadeSeconds);
-}
-
-std::vector<MidiEvent> cutEvents(const std::vector<MidiEvent>& events, double seconds) {
-    std::vector<MidiEvent> result;
-    std::set<std::uint8_t> sounding;
-    bool usesPedal = false;
-    for (const auto& event : events) {
-        if (event.seconds >= seconds)
-            break;
-        result.push_back(event);
-        const auto kind = event.data[0];
-        if (kind == 0x90)
-            sounding.insert(event.data[1]);
-        else if (kind == 0x80)
-            sounding.erase(event.data[1]);
-        else if (kind == 0xB0 && event.data[1] == sustainPedal)
-            usesPedal = true;
-    }
-    if (usesPedal)
-        result.push_back({seconds, {0xB0, sustainPedal, 0}});
-    for (const auto pitch : sounding)
-        result.push_back({seconds, {0x80, pitch, 0}});
-    return result;
 }
 
 } // namespace pipopipo

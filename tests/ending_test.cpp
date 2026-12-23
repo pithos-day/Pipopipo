@@ -7,6 +7,8 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "core/ending.hpp"
+#include "core/layer.hpp"
+#include "core/midi.hpp"
 #include "core/reverb.hpp"
 
 using namespace pipopipo;
@@ -101,7 +103,7 @@ TEST_CASE("cut は鳴っている音を止め、後の音を捨てる") {
     Track track;
     track.notes = {{0, 8, 60, 100}, {1, 1, 62, 100}, {4, 1, 64, 100}, {5, 1, 65, 100}};
     track.controls[64] = {{0, 127}, {6, 127}};
-    const auto events = cutEvents(toMidiEvents(track, 60), 4);
+    const auto events = cutEvents(toMidiEvents(splitLayers(track, 60).at(0), 60), 4);
     std::vector<int> offs;
     for (const auto& event : events) {
         CHECK(event.seconds <= 4);

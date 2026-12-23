@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstddef>
-#include <vector>
 
 #include "core/score.hpp"
 #include "core/signal.hpp"
@@ -24,8 +23,5 @@ void fadeLoopTail(StereoSignal& signal, const Score& score);
 void fitLength(StereoSignal& signal, const Score& score);
 // natural と cut の最後を消していく
 void fadeEnding(StereoSignal& signal, const Score& score);
-
-// 指定した時刻で鳴っている音をすべて止め、それより後の音を捨てる
-std::vector<MidiEvent> cutEvents(const std::vector<MidiEvent>& events, double seconds);
 
 } // namespace pipopipo

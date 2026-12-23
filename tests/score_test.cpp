@@ -2,6 +2,8 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include "core/layer.hpp"
+#include "core/midi.hpp"
 #include "core/score.hpp"
 
 using namespace pipopipo;
@@ -74,7 +76,7 @@ TEST_CASE("同じ時刻では、ノートオフ、CC、ノートオンの順に�
     Track track;
     track.notes = {{0, 1, 60, 100}, {1, 1, 60, 90}};
     track.controls[1] = {{1, 64}, {1, 65}};
-    const auto events = toMidiEvents(track, 120);
+    const auto events = toMidiEvents(splitLayers(track, 120).at(0), 120);
     std::vector<int> atHalfSecond;
     for (const auto& event : events)
         if (event.seconds == 0.5)
@@ -87,7 +89,7 @@ TEST_CASE("CC を点の間で補間し、端の値を保つ") {
     track.notes = {{0, 8, 60, 100}};
     track.controls[11] = {{2, 0}, {4, 100}};
     std::vector<MidiEvent> controls;
-    for (const auto& event : toMidiEvents(track, 60))
+    for (const auto& event : toMidiEvents(splitLayers(track, 60).at(0), 60))
         if (event.data[0] == 0xB0)
             controls.push_back(event);
     REQUIRE(controls.size() > 10);
@@ -104,7 +106,7 @@ TEST_CASE("ピッチベンドを 14 ビットの値にして滑らかに送る")
     const auto score = parseScore(R"({"tempo": 60, "tracks": [{"name": "a", "instrument": "x",
         "notes": [[0, 4, 60, 100]], "bend": [[1, -2], [2, 0], [3, 2]]}]})");
     std::vector<MidiEvent> bends;
-    for (const auto& event : toMidiEvents(score.tracks[0], 60))
+    for (const auto& event : toMidiEvents(splitLayers(score.tracks[0], 60).at(0), 60))
         if (event.data[0] == 0xE0)
             bends.push_back(event);
     const auto valueOf = [](const MidiEvent& event) { return event.data[1] + event.data[2] * 128; };

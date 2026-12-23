@@ -8,8 +8,10 @@
 #include <stdexcept>
 
 #include "core/ending.hpp"
+#include "core/layer.hpp"
 #include "core/loudness.hpp"
 #include "core/master.hpp"
+#include "core/midi.hpp"
 #include "core/reverb.hpp"
 #include "host/audio_file.hpp"
 #include "host/plugin_host.hpp"
@@ -24,9 +26,8 @@ constexpr float mixPeakDb = -1;
 
 // 大型音源の読み込みは裏で進み、音色を読み込んだ直後のブロックは無音になることがある。
 // 実際に音が出るまで試し弾きしてから、本番用に状態を戻す
-void warmUp(juce::AudioPluginInstance& plugin, const Track& track) {
+void warmUp(juce::AudioPluginInstance& plugin, int pitch) {
     juce::AudioBuffer<float> block(channelsOf(plugin), blockSize);
-    const auto pitch = track.notes.front().pitch;
     const auto deadline = juce::Time::getMillisecondCounter() + warmUpTimeoutMs;
     for (bool heard = false; !heard;) {
         if (juce::Time::getMillisecondCounter() > deadline)
@@ -49,13 +50,12 @@ void warmUp(juce::AudioPluginInstance& plugin, const Track& track) {
     plugin.reset();
 }
 
-std::vector<MidiEvent> eventsOf(const Track& track, const Score& score) {
-    auto events = toMidiEvents(track, score.tempo);
+std::vector<MidiEvent> eventsOf(const Layer& layer, const Score& score) {
+    auto events = toMidiEvents(layer, score.tempo);
     return score.end && score.end->mode == Ending::Mode::cut ? cutEvents(events, score.end->seconds) : events;
 }
 
-StereoSignal renderTrack(juce::AudioPluginInstance& plugin, const std::vector<MidiEvent>& midiEvents,
-                         int samples) {
+StereoSignal play(juce::AudioPluginInstance& plugin, const std::vector<MidiEvent>& midiEvents, int samples) {
     juce::MidiBuffer events;
     for (const auto& event : midiEvents)
         events.addEvent(event.data.data(), static_cast<int>(event.data.size()),
@@ -81,6 +81,17 @@ StereoSignal renderTrack(juce::AudioPluginInstance& plugin, const std::vector<Mi
                             outputs[static_cast<std::size_t>(channel)] + to);
     }
     return result;
+}
+
+StereoSignal renderLayer(PluginHost& host, const InstrumentStore& instruments, const Layer& layer,
+                         const Score& score) {
+    const auto instrument = instruments.load(layer.instrument);
+    const auto plugin =
+        host.load(instrument.plugin, instruments.readPreset(instrument.name), PluginHost::Mode::offline);
+    warmUp(*plugin, layer.notes.front().pitch);
+    auto signal = play(*plugin, eventsOf(layer, score), static_cast<int>(samplesToPlay(score)));
+    plugin->releaseResources();
+    return signal;
 }
 
 void applyGainAndPan(StereoSignal& signal, const Track& track) {
@@ -123,7 +134,7 @@ std::filesystem::path trackPath(const std::filesystem::path& output, const Track
 
 void renderTracks(const Score& score, const InstrumentStore& instruments, const std::filesystem::path& home,
                   const std::filesystem::path& output, int jobs) {
-    const auto samples = static_cast<int>(samplesToPlay(score));
+    const auto samples = samplesToPlay(score);
     const auto order = heaviestFirst(score.tracks);
     std::vector<std::string> names;
     for (const auto index : order)
@@ -133,12 +144,9 @@ void renderTracks(const Score& score, const InstrumentStore& instruments, const 
         PluginHost host(home);
         while (const auto task = next()) {
             const auto& track = score.tracks[order[*task]];
-            const auto instrument = instruments.load(track.instrument);
-            const auto plugin = host.load(instrument.plugin, instruments.readPreset(instrument.name),
-                                          PluginHost::Mode::offline);
-            warmUp(*plugin, track);
-            auto signal = renderTrack(*plugin, eventsOf(track, score), samples);
-            plugin->releaseResources();
+            StereoSignal signal(samples);
+            for (const auto& layer : splitLayers(track, score.tempo))
+                addTo(signal, renderLayer(host, instruments, layer, score));
             applyGainAndPan(signal, track);
             fadeLoopTail(signal, score);
             // 残響は、終わり方を付ける前の音から作る必要がある。付けるのは、残響に送った後の親プロセス
@@ -175,8 +183,11 @@ void writeMaster(StereoSignal mix, const Score& score, const std::filesystem::pa
 void renderScore(const Score& score, const InstrumentStore& instruments, const std::filesystem::path& home,
                  const std::filesystem::path& output, int jobs) {
     // 途中で止まらないよう、音源を読み込む前に全トラックの楽器を確かめる
-    for (const auto& track : score.tracks)
+    for (const auto& track : score.tracks) {
         instruments.load(track.instrument);
+        for (const auto& [name, instrument] : track.articulations)
+            instruments.load(instrument);
+    }
     if (score.master && score.master->mp3)
         requireMp3Encoder();
     std::filesystem::create_directories(output);
