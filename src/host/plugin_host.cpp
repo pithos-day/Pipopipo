@@ -4,6 +4,7 @@
 #include <stdexcept>
 
 #include "core/instrument.hpp"
+#include "core/sfizz_preset.hpp"
 
 namespace pipopipo {
 
@@ -65,8 +66,10 @@ std::unique_ptr<juce::AudioPluginInstance> PluginHost::load(const std::string& p
     plugin->prepareToPlay(sampleRate, blockSize);
     if (!preset.empty()) {
         auto* client = plugin->getVST3Client();
-        if (client == nullptr || !client->setPreset({preset.data(), preset.size()}))
-            throw std::runtime_error(pluginName + " に音色を読み込めません");
+        const auto presets = mode == Mode::offline ? presetsForRendering(preset) : std::vector{preset};
+        for (const auto& step : presets)
+            if (client == nullptr || !client->setPreset({step.data(), step.size()}))
+                throw std::runtime_error(pluginName + " に音色を読み込めません");
     }
     return plugin;
 }
