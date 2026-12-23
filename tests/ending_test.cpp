@@ -35,6 +35,10 @@ StereoSignal ones(std::size_t samples) {
     std::fill(signal.right.begin(), signal.right.end(), 1.0f);
     return signal;
 }
+void applyEnding(StereoSignal& signal, const Score& score) {
+    fitLength(signal, score);
+    fadeEnding(signal, score);
+}
 } // namespace
 
 TEST_CASE("end がなければ、最後の音に余韻を付けて何も変えない") {

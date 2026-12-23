@@ -10,6 +10,11 @@ namespace pipopipo {
 enum class SampleFormat { float32, pcm24 };
 
 void writeWav(const std::filesystem::path& path, const StereoSignal& signal, SampleFormat format);
+void writeFlac(const std::filesystem::path& path, const StereoSignal& signal);
 StereoSignal readWav(const std::filesystem::path& path);
+
+// MP3 は外部の ffmpeg で作る。使えなければ、時間のかかる書き出しの前に例外で知らせる
+void requireMp3Encoder();
+void writeMp3(const std::filesystem::path& path, const StereoSignal& signal);
 
 } // namespace pipopipo

@@ -6,7 +6,7 @@ Windows 用の VST3 も、専用の Wine prefix と yabridge を通して使え�
 
 ## インストール
 
-必要なもの: C++20 対応のコンパイラ、CMake 3.25 以降、Ninja、ALSA・X11・FreeType・Fontconfig の開発ファイル。Windows 用の音源を使うには Wine 11 以降と [gh](https://cli.github.com/)。
+必要なもの: C++20 対応のコンパイラ、CMake 3.25 以降、Ninja、ALSA・X11・FreeType・Fontconfig の開発ファイル。Windows 用の音源を使うには Wine 11 以降と [gh](https://cli.github.com/)。MP3 を書き出すには ffmpeg。
 
 ```sh
 ghq get https://github.com/pithos-day/Pipopipo
@@ -29,7 +29,7 @@ pipopipo <コマンド> [引数]
 | `add-sfz <名前> <SFZ ファイル>` | SFZ ファイルを sfizz で鳴らす楽器として登録する |
 | `edit <名前> [--phrase <音名>...]` | 音源の画面を開き、試奏しながら音色を選んで保存する |
 | `instruments` | 登録した楽器を一覧にする |
-| `render <譜面> [-o <出力先>] [-j <数>]` | トラックごとの WAV と `mix.wav` を書き出す（既定の出力先 `out`、同時に 4 トラック） |
+| `render <譜面> [-o <出力先>] [-j <数>]` | トラックごとの WAV と `mix.wav`、仕上げた FLAC と MP3 を書き出す（既定の出力先 `out`、同時に 4 トラック） |
 
 - 譜面の書式は [docs/score.md](docs/score.md)、音源の入れ方は [docs/plugins.md](docs/plugins.md) を参照
 

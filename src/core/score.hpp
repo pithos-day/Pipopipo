@@ -42,12 +42,31 @@ struct Ending {
     double fadeSeconds = 0.5; // natural と cut で、余韻の最後にかけるフェード
 };
 
+struct EqBand {
+    double hz = 0;
+    double gainDb = 0;
+    double q = 1;
+};
+
+struct Master {
+    double lufs = -16;
+    double peakDb = -1;               // トゥルーピークの上限
+    std::optional<double> rangeDb;    // 3 秒ごとの音量の幅の上限。なければ縮めない
+    std::optional<double> highpassHz; // なければかけない
+    std::vector<EqBand> eq;
+    bool flac = true;
+    bool mp3 = false;
+};
+
 struct Score {
     double tempo = 120;
-    double tailSeconds = 3;    // 最後の音が切れた後に残す余韻
-    double reverbSeconds = 2;  // 残響が 60 dB 下がるまでの時間
-    std::optional<Ending> end; // なければ、最後の音に余韻を付けて終わる
+    double tailSeconds = 3;       // 最後の音が切れた後に残す余韻
+    double reverbSeconds = 2;     // 残響が 60 dB 下がるまでの時間
+    std::optional<Ending> end;    // なければ、最後の音に余韻を付けて終わる
+    std::optional<Master> master; // なければ master.* を書き出さない
     std::vector<Track> tracks;
+
+    bool loops() const { return end && end->mode == Ending::Mode::loop; }
 };
 
 struct MidiEvent {

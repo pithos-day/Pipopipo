@@ -8,6 +8,8 @@
 #include <stdexcept>
 
 #include "core/ending.hpp"
+#include "core/loudness.hpp"
+#include "core/master.hpp"
 #include "core/reverb.hpp"
 #include "host/audio_file.hpp"
 #include "host/plugin_host.hpp"
@@ -141,10 +143,31 @@ void renderTracks(const Score& score, const InstrumentStore& instruments, const 
             fadeLoopTail(signal, score);
             // 残響は、終わり方を付ける前の音から作る必要がある。付けるのは、残響に送った後の親プロセス
             writeWav(trackPath(output, track), signal, SampleFormat::float32);
-            applyEnding(signal, score);
+            fitLength(signal, score);
+            fadeEnding(signal, score);
             report(track.name, signal);
         }
     });
+}
+
+// mix は、終わりのフェードをかける前の音
+void writeMaster(StereoSignal mix, const Score& score, const std::filesystem::path& output) {
+    const auto& master = *score.master;
+    const bool loops = score.loops();
+    shapeTone(mix, master, loops);
+    fadeEnding(mix, score);
+    matchLoudness(mix, master, loops);
+    std::string names;
+    if (master.flac) {
+        writeFlac(output / "master.flac", mix);
+        names += "master.flac ";
+    }
+    if (master.mp3) {
+        writeMp3(output / "master.mp3", mix);
+        names += "master.mp3 ";
+    }
+    std::printf("%s 音量 %.1f LUFS  ピーク %.1f dB  強弱の幅 %.1f dB\n", names.c_str(),
+                integratedLoudness(mix, loops), truePeakDb(mix, loops), loudnessRange(mix, loops));
 }
 
 } // namespace
@@ -154,31 +177,39 @@ void renderScore(const Score& score, const InstrumentStore& instruments, const s
     // 途中で止まらないよう、音源を読み込む前に全トラックの楽器を確かめる
     for (const auto& track : score.tracks)
         instruments.load(track.instrument);
+    if (score.master && score.master->mp3)
+        requireMp3Encoder();
     std::filesystem::create_directories(output);
 
     renderTracks(score, instruments, home, output, jobs);
 
     // 足す順で丸めが変わらないよう、終わった順ではなく譜面の順に足す
     StereoSignal mix(samplesToPlay(score));
-    applyEnding(mix, score);
+    fitLength(mix, score);
     StereoSignal send(samplesToReverberate(score));
     for (const auto& track : score.tracks) {
         auto signal = readWav(trackPath(output, track));
         addTo(send, signal, static_cast<float>(track.reverb));
+        fitLength(signal, score);
+        addTo(mix, signal);
         if (score.end) {
-            applyEnding(signal, score);
+            fadeEnding(signal, score);
             writeWav(trackPath(output, track), signal, SampleFormat::float32);
         }
-        addTo(mix, signal);
     }
     if (std::any_of(score.tracks.begin(), score.tracks.end(),
                     [](const Track& track) { return track.reverb > 0; })) {
         auto wet = reverberate(send, score.reverbSeconds);
-        applyEnding(wet, score);
+        fitLength(wet, score);
+        addTo(mix, wet);
+        fadeEnding(wet, score);
         writeWav(output / "reverb.wav", wet, SampleFormat::float32);
         report("reverb", wet);
-        addTo(mix, wet);
     }
+    if (score.master)
+        writeMaster(mix, score, output);
+
+    fadeEnding(mix, score);
     if (const auto peak = peakOf(mix); peak > 0)
         applyGain(mix, juce::Decibels::decibelsToGain(mixPeakDb) / peak);
     writeWav(output / "mix.wav", mix, SampleFormat::pcm24);

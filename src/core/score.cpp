@@ -202,6 +202,53 @@ std::optional<Ending> readEnding(Reader& reader, const Json& json, const std::st
     return ending;
 }
 
+std::vector<EqBand> readEq(Reader& reader, const Json& json, const std::string& path) {
+    std::vector<EqBand> bands;
+    if (!json.is_array()) {
+        reader.fail(path, "[{\"hz\": ..., \"gainDb\": ..., \"q\": ...}, ...] の形ではありません");
+        return bands;
+    }
+    for (std::size_t i = 0; i < json.size(); ++i) {
+        const auto bandPath = at(path, i);
+        if (!reader.object(json[i], bandPath, {"hz", "gainDb", "q"}))
+            continue;
+        for (const auto* key : {"hz", "gainDb"})
+            if (!json[i].contains(key))
+                reader.fail(bandPath + "." + key, "数値が必要です");
+        bands.push_back({reader.number(json[i], "hz", bandPath, 1000, 10, 20000),
+                         reader.number(json[i], "gainDb", bandPath, 0, -24, 24),
+                         reader.number(json[i], "q", bandPath, 1, 0.1, 20)});
+    }
+    return bands;
+}
+
+std::optional<Master> readMaster(Reader& reader, const Json& json, const std::string& path) {
+    if (!reader.object(json, path, {"lufs", "peakDb", "rangeDb", "highpassHz", "eq", "formats"}))
+        return std::nullopt;
+    Master master;
+    master.lufs = reader.number(json, "lufs", path, master.lufs, -60, -5);
+    master.peakDb = reader.number(json, "peakDb", path, master.peakDb, -20, 0);
+    if (json.contains("rangeDb"))
+        master.rangeDb = reader.number(json, "rangeDb", path, 0, 1, 60);
+    if (json.contains("highpassHz"))
+        master.highpassHz = reader.number(json, "highpassHz", path, 0, 10, 1000);
+    if (json.contains("eq"))
+        master.eq = readEq(reader, json["eq"], path + ".eq");
+    if (json.contains("formats")) {
+        const auto& formats = json["formats"];
+        const auto has = [&](const char* name) {
+            return std::find(formats.begin(), formats.end(), name) != formats.end();
+        };
+        master.flac = formats.is_array() && has("flac");
+        master.mp3 = formats.is_array() && has("mp3");
+        if (!formats.is_array() || formats.empty() ||
+            std::any_of(formats.begin(), formats.end(),
+                        [](const Json& name) { return name != "flac" && name != "mp3"; }))
+            reader.fail(path + ".formats", "\"flac\" と \"mp3\" を並べて指定してください: " + formats.dump());
+    }
+    return master;
+}
+
 double interpolate(const std::vector<ControlPoint>& curve, double beat) {
     const auto next =
         std::upper_bound(curve.begin(), curve.end(), beat,
@@ -268,12 +315,14 @@ Score parseScore(std::string_view text) {
 
     Reader reader;
     Score score;
-    if (reader.object(json, "score", {"tempo", "tailSeconds", "reverbSeconds", "end", "tracks"})) {
+    if (reader.object(json, "score", {"tempo", "tailSeconds", "reverbSeconds", "end", "master", "tracks"})) {
         score.tempo = reader.number(json, "tempo", "score", 120, 10, 400);
         score.tailSeconds = reader.number(json, "tailSeconds", "score", 3, 0, 60);
         score.reverbSeconds = reader.number(json, "reverbSeconds", "score", 2, 0.1, 20);
         if (json.contains("end"))
             score.end = readEnding(reader, json["end"], "end", score.tailSeconds);
+        if (json.contains("master"))
+            score.master = readMaster(reader, json["master"], "master");
         if (!json.contains("tracks") || !json["tracks"].is_array() || json["tracks"].empty()) {
             reader.fail("tracks", "1 つ以上のトラックが必要です");
         } else {
@@ -335,7 +384,7 @@ std::vector<MidiEvent> toMidiEvents(const Track& track, double tempo) {
 }
 
 double durationSeconds(const Score& score) {
-    if (score.end && score.end->mode != Ending::Mode::loop)
+    if (score.end && !score.loops())
         return score.end->seconds + score.tailSeconds;
     double beats = 0;
     for (const auto& track : score.tracks)
@@ -358,6 +407,9 @@ std::vector<std::string> warningsFor(const Score& score) {
                                    " 個の音は鳴りません");
         }
     }
+    if (score.loops() && score.master && score.master->mp3)
+        warnings.push_back("master.mp3: MP3 は前後に無音が付くので、くり返すと継ぎ目が空きます。"
+                           "くり返して使うには master.flac を使ってください");
     return warnings;
 }
 

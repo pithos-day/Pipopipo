@@ -8,8 +8,6 @@
 namespace pipopipo {
 namespace {
 
-using Mode = Ending::Mode;
-
 constexpr double loopTailFadeSeconds = 0.5;
 // reverbSeconds は 60 dB 下がるまでの時間。重ねても分からない 90 dB まで待つ
 constexpr double reverbTailScale = 1.5;
@@ -43,19 +41,18 @@ std::size_t samplesToPlay(const Score& score) {
 }
 
 std::size_t samplesToReverberate(const Score& score) {
-    const bool loops = score.end && score.end->mode == Mode::loop;
-    return samplesToPlay(score) + (loops ? toSamples(score.reverbSeconds * reverbTailScale) : 0);
+    return samplesToPlay(score) + (score.loops() ? toSamples(score.reverbSeconds * reverbTailScale) : 0);
 }
 
 void fadeLoopTail(StereoSignal& signal, const Score& score) {
-    if (score.end && score.end->mode == Mode::loop)
+    if (score.loops())
         fadeOut(signal, std::min(loopTailFadeSeconds, score.tailSeconds));
 }
 
-void applyEnding(StereoSignal& signal, const Score& score) {
+void fitLength(StereoSignal& signal, const Score& score) {
     if (!score.end)
         return;
-    if (score.end->mode == Mode::loop) {
+    if (score.loops()) {
         const auto length = toSamples(score.end->seconds);
         fold(signal.left, length);
         fold(signal.right, length);
@@ -64,7 +61,11 @@ void applyEnding(StereoSignal& signal, const Score& score) {
     const auto length = toSamples(score.end->seconds + score.tailSeconds);
     signal.left.resize(length);
     signal.right.resize(length);
-    fadeOut(signal, score.end->fadeSeconds);
+}
+
+void fadeEnding(StereoSignal& signal, const Score& score) {
+    if (score.end && !score.loops())
+        fadeOut(signal, score.end->fadeSeconds);
 }
 
 std::vector<MidiEvent> cutEvents(const std::vector<MidiEvent>& events, double seconds) {
