@@ -18,7 +18,8 @@ add_library(pipopipo_warnings INTERFACE)
 target_compile_options(pipopipo_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow)
 
 # JUCE に依存しない部分。単体テストの対象
-add_library(pipopipo_core STATIC src/core/instrument.cpp src/core/score.cpp src/core/sfizz_preset.cpp)
+add_library(pipopipo_core STATIC src/core/instrument.cpp src/core/reverb.cpp src/core/score.cpp
+                                  src/core/sfizz_preset.cpp)
 target_include_directories(pipopipo_core PUBLIC src)
 target_link_libraries(pipopipo_core PRIVATE pipopipo_warnings nlohmann_json::nlohmann_json)
 
@@ -47,7 +48,7 @@ target_link_libraries(pipopipo PRIVATE pipopipo_warnings pipopipo_core pipopipo_
                                        CLI11::CLI11 X11::X11)
 
 if(BUILD_TESTING)
-  add_executable(unit_tests tests/instrument_test.cpp tests/score_test.cpp)
+  add_executable(unit_tests tests/instrument_test.cpp tests/reverb_test.cpp tests/score_test.cpp)
   target_link_libraries(unit_tests PRIVATE pipopipo_warnings pipopipo_core Catch2::Catch2WithMain)
   include(Catch)
   catch_discover_tests(unit_tests)

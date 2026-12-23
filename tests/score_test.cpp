@@ -30,14 +30,16 @@ TEST_CASE("音名を MIDI ノート番号にする") {
 }
 
 TEST_CASE("譜面を読み込む") {
-    const auto score = parseScore(R"({"tempo": 60, "tracks": [
-        {"name": "a", "instrument": "strings", "gainDb": -3, "pan": 0.5,
+    const auto score = parseScore(R"({"tempo": 60, "reverbSeconds": 1.5, "tracks": [
+        {"name": "a", "instrument": "strings", "gainDb": -3, "pan": 0.5, "reverb": 0.25,
          "notes": [[0, 1, "C4", 100], [1, 2, 62, 80]], "cc": {"11": [[0, 10], [2, 20]]}}]})");
     REQUIRE(score.tracks.size() == 1);
     const auto& track = score.tracks[0];
     CHECK(track.instrument == "strings");
     CHECK(track.gainDb == -3);
     CHECK(track.pan == 0.5);
+    CHECK(track.reverb == 0.25);
+    CHECK(score.reverbSeconds == 1.5);
     REQUIRE(track.notes.size() == 2);
     CHECK(track.notes[0].pitch == 60);
     CHECK(track.notes[1].pitch == 62);

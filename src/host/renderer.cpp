@@ -1,10 +1,14 @@
 #include "host/renderer.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
 
 #include <juce_audio_formats/juce_audio_formats.h>
+
+#include "core/reverb.hpp"
 
 namespace pipopipo {
 namespace {
@@ -75,6 +79,14 @@ void applyGainAndPan(Audio& audio, const Track& track) {
     audio.applyGain(1, 0, audio.getNumSamples(), gain * std::min(1.0f, 1 + pan));
 }
 
+void addTo(StereoSignal& send, const Audio& audio, double amount) {
+    const auto gain = static_cast<float>(amount);
+    juce::FloatVectorOperations::addWithMultiply(send.left.data(), audio.getReadPointer(0), gain,
+                                                 audio.getNumSamples());
+    juce::FloatVectorOperations::addWithMultiply(send.right.data(), audio.getReadPointer(1), gain,
+                                                 audio.getNumSamples());
+}
+
 void writeWav(const std::filesystem::path& path, const Audio& audio) {
     const juce::File file(std::filesystem::absolute(path).string());
     file.deleteFile();
@@ -109,6 +121,8 @@ void renderScore(const Score& score, const InstrumentStore& instruments, PluginH
     const auto samples = static_cast<int>(std::ceil(durationSeconds(score) * sampleRate));
     Audio mix(2, samples);
     mix.clear();
+    StereoSignal send{std::vector<float>(static_cast<std::size_t>(samples)),
+                      std::vector<float>(static_cast<std::size_t>(samples))};
     for (const auto& track : score.tracks) {
         const auto instrument = instruments.load(track.instrument);
         const auto plugin =
@@ -119,6 +133,17 @@ void renderScore(const Score& score, const InstrumentStore& instruments, PluginH
         applyGainAndPan(audio, track);
         writeWav(output / (track.name + ".wav"), audio);
         report(track.name, audio);
+        for (int channel = 0; channel < 2; ++channel)
+            mix.addFrom(channel, 0, audio, channel, 0, samples);
+        addTo(send, audio, track.reverb);
+    }
+    if (std::any_of(score.tracks.begin(), score.tracks.end(),
+                    [](const Track& track) { return track.reverb > 0; })) {
+        auto wet = reverberate(send, sampleRate, score.reverbSeconds);
+        const std::array<float*, 2> channels{wet.left.data(), wet.right.data()};
+        const Audio audio(channels.data(), 2, samples);
+        writeWav(output / "reverb.wav", audio);
+        report("reverb", audio);
         for (int channel = 0; channel < 2; ++channel)
             mix.addFrom(channel, 0, audio, channel, 0, samples);
     }

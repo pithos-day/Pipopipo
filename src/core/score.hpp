@@ -26,14 +26,16 @@ struct Track {
     std::string name;
     std::string instrument;
     double gainDb = 0;
-    double pan = 0; // -1 (左) から 1 (右)
+    double pan = 0;    // -1 (左) から 1 (右)
+    double reverb = 0; // リバーブに送る量。0 (なし) から 1
     std::vector<Note> notes;
     std::map<int, std::vector<ControlPoint>> controls; // CC 番号ごとの折れ線
 };
 
 struct Score {
     double tempo = 120;
-    double tailSeconds = 3; // 最後の音が切れた後に残す余韻
+    double tailSeconds = 3;   // 最後の音が切れた後に残す余韻
+    double reverbSeconds = 2; // 残響が 60 dB 下がるまでの時間
     std::vector<Track> tracks;
 };
 

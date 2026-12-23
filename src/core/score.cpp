@@ -143,15 +143,17 @@ void checkOverlaps(Reader& reader, const Track& track, const std::string& path) 
 
 Track readTrack(Reader& reader, const Json& json, const std::string& path) {
     Track track;
-    if (!reader.object(json, path, {"name", "instrument", "gainDb", "pan", "notes", "cc"}))
+    if (!reader.object(json, path, {"name", "instrument", "gainDb", "pan", "reverb", "notes", "cc"}))
         return track;
     track.name = reader.text(json, "name", path);
     // 出力ファイル名になるため
-    if (track.name.find('/') != std::string::npos || track.name.starts_with('.') || track.name == "mix")
+    if (track.name.find('/') != std::string::npos || track.name.starts_with('.') || track.name == "mix" ||
+        track.name == "reverb")
         reader.fail(path + ".name", "ファイル名に使えない名前です: " + track.name);
     track.instrument = reader.text(json, "instrument", path);
     track.gainDb = reader.number(json, "gainDb", path, 0, -60, 24);
     track.pan = reader.number(json, "pan", path, 0, -1, 1);
+    track.reverb = reader.number(json, "reverb", path, 0, 0, 1);
     if (!json.contains("notes") || !json["notes"].is_array() || json["notes"].empty()) {
         reader.fail(path + ".notes", "1 つ以上の音が必要です");
         return track;
@@ -213,9 +215,10 @@ Score parseScore(std::string_view text) {
 
     Reader reader;
     Score score;
-    if (reader.object(json, "score", {"tempo", "tailSeconds", "tracks"})) {
+    if (reader.object(json, "score", {"tempo", "tailSeconds", "reverbSeconds", "tracks"})) {
         score.tempo = reader.number(json, "tempo", "score", 120, 10, 400);
         score.tailSeconds = reader.number(json, "tailSeconds", "score", 3, 0, 60);
+        score.reverbSeconds = reader.number(json, "reverbSeconds", "score", 2, 0.1, 20);
         if (!json.contains("tracks") || !json["tracks"].is_array() || json["tracks"].empty()) {
             reader.fail("tracks", "1 つ以上のトラックが必要です");
         } else {
