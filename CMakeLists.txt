@@ -42,7 +42,7 @@ target_include_directories(pipopipo_juce SYSTEM
 
 add_library(pipopipo_host STATIC src/host/audio_file.cpp src/host/editor.cpp src/host/environment.cpp
                                   src/host/plugin_host.cpp src/host/renderer.cpp
-                                  src/host/x11_window.cpp)
+                                  src/host/worker_pool.cpp src/host/x11_window.cpp)
 target_link_libraries(pipopipo_host PRIVATE pipopipo_warnings X11::X11 PUBLIC pipopipo_core pipopipo_juce)
 
 add_executable(pipopipo src/main.cpp)
@@ -51,7 +51,7 @@ target_link_libraries(pipopipo PRIVATE pipopipo_warnings pipopipo_host CLI11::CL
 
 if(BUILD_TESTING)
   add_executable(unit_tests tests/audio_file_test.cpp tests/instrument_test.cpp tests/reverb_test.cpp
-                            tests/score_test.cpp)
+                            tests/score_test.cpp tests/worker_pool_test.cpp)
   target_link_libraries(unit_tests PRIVATE pipopipo_warnings pipopipo_host Catch2::Catch2WithMain)
   include(Catch)
   catch_discover_tests(unit_tests)

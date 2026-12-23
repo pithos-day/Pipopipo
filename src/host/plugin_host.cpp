@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <stdexcept>
 
+#include "core/instrument.hpp"
+
 namespace pipopipo {
 
 PluginHost::PluginHost(std::filesystem::path homeToUse) : home(std::move(homeToUse)) {
@@ -35,8 +37,10 @@ std::vector<juce::PluginDescription> PluginHost::scan() {
         else
             known.removeType(type);
     }
-    if (const auto xml = known.createXml(); xml == nullptr || !xml->writeTo(cache))
-        throw std::runtime_error("書き込めません: " + cache.getFullPathName().toStdString());
+    const auto xml = known.createXml();
+    if (xml == nullptr)
+        throw std::runtime_error("音源の一覧を保存できません");
+    writeFile(cache.getFullPathName().toStdString(), xml->toString().toStdString());
     std::sort(plugins.begin(), plugins.end(),
               [](const auto& a, const auto& b) { return a.name.compareIgnoreCase(b.name) < 0; });
     return plugins;

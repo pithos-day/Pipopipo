@@ -1,5 +1,6 @@
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <functional>
 
 #include <CLI/CLI.hpp>
@@ -16,6 +17,12 @@
 using namespace pipopipo;
 
 namespace {
+
+template <typename Action> void withHost(const std::filesystem::path& home, Action action) {
+    const juce::ScopedJuceInitialiser_GUI juce;
+    PluginHost host(home);
+    action(host);
+}
 
 void requireNew(const InstrumentStore& instruments, const std::string& name) {
     if (instruments.contains(name))
@@ -69,13 +76,16 @@ int main(int argc, char** argv) {
     app.require_subcommand(1);
 
     std::string name, plugin, file, output = "out";
-    std::function<void(PluginHost&, const InstrumentStore&)> run;
+    int jobs = 4;
+    std::function<void(const std::filesystem::path& home, const InstrumentStore&)> run;
 
     app.add_subcommand("plugins", "使える VST3 を一覧にする")->callback([&] {
-        run = [](PluginHost& host, const InstrumentStore&) { listPlugins(host); };
+        run = [](const auto& home, const auto&) {
+            withHost(home, [](PluginHost& host) { listPlugins(host); });
+        };
     });
     app.add_subcommand("instruments", "登録した楽器を一覧にする")->callback([&] {
-        run = [](PluginHost&, const InstrumentStore& instruments) {
+        run = [](const auto&, const auto& instruments) {
             for (const auto& instrument : instruments.list())
                 std::printf("%s\t%s\n", instrument.name.c_str(), instrument.plugin.c_str());
         };
@@ -85,34 +95,37 @@ int main(int argc, char** argv) {
     add->add_option("name", name, "譜面から参照する名前")->required();
     add->add_option("plugin", plugin, "plugins に出る音源の名前")->required();
     add->callback([&] {
-        run = [&](PluginHost& host, const InstrumentStore& instruments) {
-            addInstrument(host, instruments, {name, plugin});
+        run = [&](const auto& home, const auto& instruments) {
+            withHost(home, [&](PluginHost& host) { addInstrument(host, instruments, {name, plugin}); });
         };
     });
 
     auto* sfz = app.add_subcommand("add-sfz", "SFZ ファイルを sfizz で鳴らす楽器として登録する");
     sfz->add_option("name", name, "譜面から参照する名前")->required();
     sfz->add_option("file", file, "SFZ ファイル")->required()->check(CLI::ExistingFile);
-    sfz->callback([&] {
-        run = [&](PluginHost&, const InstrumentStore& instruments) { addSfz(instruments, name, file); };
-    });
+    sfz->callback(
+        [&] { run = [&](const auto&, const auto& instruments) { addSfz(instruments, name, file); }; });
 
     std::vector<std::string> phrase{"C4", "E4", "G4", "C5"};
     auto* edit = app.add_subcommand("edit", "音源の画面を開き、試奏しながら音色を選んで保存する");
     edit->add_option("name", name, "登録した楽器の名前")->required();
     edit->add_option("--phrase", phrase, "試奏で繰り返す音 (例: --phrase C3 G3 C4)")->capture_default_str();
     edit->callback([&] {
-        run = [&](PluginHost& host, const InstrumentStore& instruments) {
-            editInstrument(host, instruments, name, phrase);
+        run = [&](const auto& home, const auto& instruments) {
+            withHost(home, [&](PluginHost& host) { editInstrument(host, instruments, name, phrase); });
         };
     });
 
     auto* render = app.add_subcommand("render", "譜面 (JSON) を WAV に書き出す");
     render->add_option("score", file, "譜面")->required()->check(CLI::ExistingFile);
     render->add_option("-o,--output", output, "出力先のディレクトリ")->capture_default_str();
+    render
+        ->add_option("-j,--jobs", jobs, "同時に書き出すトラックの数。増やすと速いが、音源のぶんメモリを使う")
+        ->check(CLI::Range(1, 64))
+        ->capture_default_str();
     render->callback([&] {
-        run = [&](PluginHost& host, const InstrumentStore& instruments) {
-            renderScore(parseScore(readFile(file)), instruments, host, output);
+        run = [&](const auto& home, const auto& instruments) {
+            renderScore(parseScore(readFile(file)), instruments, home, output, jobs);
         };
     });
 
@@ -121,9 +134,7 @@ int main(int argc, char** argv) {
     try {
         const auto home = homeDirectory();
         prepareEnvironment(home);
-        const juce::ScopedJuceInitialiser_GUI juce;
-        PluginHost host(home);
-        run(host, InstrumentStore(home / "instruments"));
+        run(home, InstrumentStore(home / "instruments"));
         return 0;
     } catch (const std::exception& error) {
         std::fprintf(stderr, "%s\n", error.what());

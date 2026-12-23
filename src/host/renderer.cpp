@@ -4,10 +4,13 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <numeric>
 #include <stdexcept>
 
 #include "core/reverb.hpp"
 #include "host/audio_file.hpp"
+#include "host/plugin_host.hpp"
+#include "host/worker_pool.hpp"
 
 namespace pipopipo {
 namespace {
@@ -24,7 +27,7 @@ void warmUp(juce::AudioPluginInstance& plugin, const Track& track) {
     const auto deadline = juce::Time::getMillisecondCounter() + warmUpTimeoutMs;
     for (bool heard = false; !heard;) {
         if (juce::Time::getMillisecondCounter() > deadline)
-            throw std::runtime_error(track.name + ": 音が出ません。最初の音 (" + std::to_string(pitch) +
+            throw std::runtime_error("音が出ません。最初の音 (" + std::to_string(pitch) +
                                      ") が音源の音域に入っているか確認してください");
         for (int i = 0; i < 50; ++i) {
             juce::MidiBuffer midi;
@@ -95,28 +98,61 @@ void report(const std::string& name, const StereoSignal& signal) {
     std::fflush(stdout);
 }
 
+// 重いトラックを先に始め、最後に 1 本だけ残る時間を減らす
+std::vector<std::size_t> heaviestFirst(const std::vector<Track>& tracks) {
+    std::vector<std::size_t> order(tracks.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+        return tracks[a].notes.size() > tracks[b].notes.size();
+    });
+    return order;
+}
+
+std::filesystem::path trackPath(const std::filesystem::path& output, const Track& track) {
+    return output / (track.name + ".wav");
+}
+
+void renderTracks(const Score& score, const InstrumentStore& instruments, const std::filesystem::path& home,
+                  const std::filesystem::path& output, int samples, int jobs) {
+    const auto order = heaviestFirst(score.tracks);
+    std::vector<std::string> names;
+    for (const auto index : order)
+        names.push_back(score.tracks[index].name);
+    runInProcesses(names, jobs, [&](const NextTask& next) {
+        const juce::ScopedJuceInitialiser_GUI juce;
+        PluginHost host(home);
+        while (const auto task = next()) {
+            const auto& track = score.tracks[order[*task]];
+            const auto instrument = instruments.load(track.instrument);
+            const auto plugin = host.load(instrument.plugin, instruments.readPreset(instrument.name),
+                                          PluginHost::Mode::offline);
+            warmUp(*plugin, track);
+            auto signal = renderTrack(*plugin, track, score.tempo, samples);
+            plugin->releaseResources();
+            applyGainAndPan(signal, track);
+            writeWav(trackPath(output, track), signal, SampleFormat::float32);
+            report(track.name, signal);
+        }
+    });
+}
+
 } // namespace
 
-void renderScore(const Score& score, const InstrumentStore& instruments, PluginHost& host,
-                 const std::filesystem::path& output) {
+void renderScore(const Score& score, const InstrumentStore& instruments, const std::filesystem::path& home,
+                 const std::filesystem::path& output, int jobs) {
     // 途中で止まらないよう、音源を読み込む前に全トラックの楽器を確かめる
     for (const auto& track : score.tracks)
         instruments.load(track.instrument);
     std::filesystem::create_directories(output);
 
     const auto samples = static_cast<int>(std::ceil(durationSeconds(score) * sampleRate));
+    renderTracks(score, instruments, home, output, samples, jobs);
+
+    // 足す順で丸めが変わらないよう、終わった順ではなく譜面の順に足す
     StereoSignal mix(static_cast<std::size_t>(samples));
     StereoSignal send(static_cast<std::size_t>(samples));
     for (const auto& track : score.tracks) {
-        const auto instrument = instruments.load(track.instrument);
-        const auto plugin =
-            host.load(instrument.plugin, instruments.readPreset(instrument.name), PluginHost::Mode::offline);
-        warmUp(*plugin, track);
-        auto signal = renderTrack(*plugin, track, score.tempo, samples);
-        plugin->releaseResources();
-        applyGainAndPan(signal, track);
-        writeWav(output / (track.name + ".wav"), signal, SampleFormat::float32);
-        report(track.name, signal);
+        const auto signal = readWav(trackPath(output, track));
         addTo(mix, signal);
         addTo(send, signal, static_cast<float>(track.reverb));
     }
