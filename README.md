@@ -30,8 +30,9 @@ pipopipo <コマンド> [引数]
 | `edit <名前> [--phrase <音名>...]` | 音源の画面を開き、試奏しながら音色を選んで保存する |
 | `instruments` | 登録した楽器を一覧にする |
 | `render <譜面> [-o <出力先>] [-j <数>]` | トラックごとの WAV と `mix.wav`、仕上げた FLAC と MP3 を書き出す（既定の出力先 `out`、同時に 4 トラック） |
+| `check <譜面> <出力先> [--at <秒>,...]` | 書き出した音の音量・ノイズ・音程などを調べる |
 
-- 譜面の書式は [docs/score.md](docs/score.md)、音源の入れ方は [docs/plugins.md](docs/plugins.md) を参照
+- 譜面の書式は [docs/score.md](docs/score.md)、音源の入れ方は [docs/plugins.md](docs/plugins.md)、検査の見方は [docs/check.md](docs/check.md) を参照
 
 例:
 

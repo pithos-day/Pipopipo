@@ -64,18 +64,22 @@ void writeFlac(const std::filesystem::path& path, const StereoSignal& signal) {
     write(flac, path, signal, SampleFormat::pcm24);
 }
 
-StereoSignal readWav(const std::filesystem::path& path) {
+StereoSignal readAudio(const std::filesystem::path& path) {
     std::unique_ptr<juce::InputStream> stream = fileAt(path).createInputStream();
     if (stream == nullptr)
         throw std::runtime_error("読み込めません: " + path.string());
+    juce::WavAudioFormat wav;
+    juce::FlacAudioFormat flac;
+    juce::AudioFormat& audioFormat =
+        path.extension() == ".flac" ? static_cast<juce::AudioFormat&>(flac) : wav;
     const std::unique_ptr<juce::AudioFormatReader> reader(
-        juce::WavAudioFormat().createReaderFor(stream.release(), true));
+        audioFormat.createReaderFor(stream.release(), true));
     if (reader == nullptr || reader->numChannels != 2 || reader->sampleRate != sampleRate)
-        throw std::runtime_error("48 kHz ステレオの WAV ではありません: " + path.string());
+        throw std::runtime_error("48 kHz ステレオの音声ではありません: " + path.string());
     StereoSignal signal(static_cast<std::size_t>(reader->lengthInSamples));
     const std::array channels{signal.left.data(), signal.right.data()};
     if (!reader->read(channels.data(), 2, 0, static_cast<int>(signal.size())))
-        throw std::runtime_error("WAV を読み込めません: " + path.string());
+        throw std::runtime_error("音声を読み込めません: " + path.string());
     return signal;
 }
 

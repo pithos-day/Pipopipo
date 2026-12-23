@@ -199,7 +199,7 @@ void renderScore(const Score& score, const InstrumentStore& instruments, const s
     fitLength(mix, score);
     StereoSignal send(samplesToReverberate(score));
     for (const auto& track : score.tracks) {
-        auto signal = readWav(trackPath(output, track));
+        auto signal = readAudio(trackPath(output, track));
         addTo(send, signal, static_cast<float>(track.reverb));
         fitLength(signal, score);
         addTo(mix, signal);

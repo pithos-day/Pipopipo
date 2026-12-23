@@ -9,6 +9,7 @@
 #include "core/instrument.hpp"
 #include "core/score.hpp"
 #include "core/sfizz_preset.hpp"
+#include "host/checker.hpp"
 #include "host/editor.hpp"
 #include "host/environment.hpp"
 #include "host/plugin_host.hpp"
@@ -132,6 +133,23 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "警告: %s\n", warning.c_str());
             renderScore(score, instruments, home, output, jobs);
         };
+    });
+
+    CheckOptions checks;
+    auto* check = app.add_subcommand("check", "書き出した音を調べ、音量、ノイズ、音程などを表示する");
+    check->add_option("score", file, "書き出した譜面")->required()->check(CLI::ExistingFile);
+    check->add_option("output", output, "render の出力先のディレクトリ")
+        ->required()
+        ->check(CLI::ExistingDirectory);
+    check
+        ->add_option("--at", checks.sectionStarts,
+                     "部分ごとの音量を出すときの、部分の頭の秒 (例: --at 0,44,89)")
+        ->delimiter(',');
+    check->add_option("--clash", checks.clashSeconds, "半音でぶつかる音のうち、挙げるものの最短の秒数")
+        ->check(CLI::Range(0.01, 60.0))
+        ->capture_default_str();
+    check->callback([&] {
+        run = [&](const auto&, const auto&) { checkRender(parseScore(readFile(file)), output, checks); };
     });
 
     CLI11_PARSE(app, argc, argv);
