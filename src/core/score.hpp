@@ -9,6 +9,9 @@
 #include <string_view>
 #include <vector>
 
+#include "core/curve.hpp"
+#include "core/tempo.hpp"
+
 namespace pipopipo {
 
 struct Note {
@@ -18,11 +21,6 @@ struct Note {
     int velocity = 0;  // 1-127
 };
 
-struct ControlPoint {
-    double beat = 0;
-    double value = 0;
-};
-
 struct Track {
     std::string name;
     std::string instrument;
@@ -30,8 +28,8 @@ struct Track {
     double pan = 0;    // -1 (左) から 1 (右)
     double reverb = 0; // リバーブに送る量。0 (なし) から 1
     std::vector<Note> notes;
-    std::map<int, std::vector<ControlPoint>> controls; // CC 番号ごとの折れ線。値は 0-127
-    std::vector<ControlPoint> bend;                    // ピッチベンドの折れ線。値は半音
+    std::map<int, Curve> controls; // CC 番号ごとの折れ線。値は 0-127
+    Curve bend;                    // ピッチベンドの折れ線。値は半音
 };
 
 struct Ending {
@@ -59,7 +57,7 @@ struct Master {
 };
 
 struct Score {
-    double tempo = 120;
+    TempoMap tempo;
     double tailSeconds = 3;       // 最後の音が切れた後に残す余韻
     double reverbSeconds = 2;     // 残響が 60 dB 下がるまでの時間
     std::optional<Ending> end;    // なければ、最後の音に余韻を付けて終わる
@@ -84,10 +82,13 @@ Score parseScore(std::string_view json);
 // "C4" "F#3" "Bb5" を MIDI ノート番号にする。読めなければ -1
 int parsePitch(std::string_view name);
 
-std::vector<MidiEvent> toMidiEvents(const Track& track, double tempo);
+std::vector<MidiEvent> toMidiEvents(const Track& track, const TempoMap& tempo);
 
 // 音源を鳴らす長さ (秒)。余韻を含む
 double durationSeconds(const Score& score);
+
+// sync で区切った区間の長さと伸縮率を、人が読む 1 行にする
+std::string describe(const TempoSection& section);
 
 // 書き出しは続けられるが、意図と違うかもしれない点
 std::vector<std::string> warningsFor(const Score& score);

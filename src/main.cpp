@@ -126,6 +126,8 @@ int main(int argc, char** argv) {
     render->callback([&] {
         run = [&](const auto& home, const auto& instruments) {
             const auto score = parseScore(readFile(file));
+            for (const auto& section : score.tempo.sections())
+                std::printf("%s\n", describe(section).c_str());
             for (const auto& warning : warningsFor(score))
                 std::fprintf(stderr, "警告: %s\n", warning.c_str());
             renderScore(score, instruments, home, output, jobs);

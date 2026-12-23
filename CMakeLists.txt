@@ -18,8 +18,9 @@ add_library(pipopipo_warnings INTERFACE)
 target_compile_options(pipopipo_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow)
 
 # JUCE に依存しない部分。単体テストの対象
-add_library(pipopipo_core STATIC src/core/ending.cpp src/core/filter.cpp src/core/instrument.cpp src/core/loudness.cpp src/core/master.cpp src/core/reverb.cpp src/core/score.cpp
-                                  src/core/sfizz_preset.cpp src/core/signal.cpp)
+add_library(pipopipo_core STATIC src/core/curve.cpp src/core/ending.cpp src/core/filter.cpp src/core/instrument.cpp src/core/loudness.cpp src/core/master.cpp src/core/reverb.cpp src/core/score.cpp
+                                  src/core/sfizz_preset.cpp src/core/signal.cpp
+                                  src/core/tempo.cpp)
 target_include_directories(pipopipo_core PUBLIC src)
 target_link_libraries(pipopipo_core PRIVATE pipopipo_warnings nlohmann_json::nlohmann_json)
 
@@ -51,7 +52,7 @@ target_link_libraries(pipopipo PRIVATE pipopipo_warnings pipopipo_host CLI11::CL
 
 if(BUILD_TESTING)
   add_executable(unit_tests tests/audio_file_test.cpp tests/ending_test.cpp tests/instrument_test.cpp tests/master_test.cpp tests/reverb_test.cpp
-                            tests/score_test.cpp tests/worker_pool_test.cpp)
+                            tests/score_test.cpp tests/tempo_test.cpp tests/worker_pool_test.cpp)
   target_link_libraries(unit_tests PRIVATE pipopipo_warnings pipopipo_host Catch2::Catch2WithMain)
   include(Catch)
   catch_discover_tests(unit_tests)

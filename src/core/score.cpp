@@ -1,7 +1,9 @@
 #include "core/score.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdio>
 #include <initializer_list>
 #include <optional>
 #include <set>
@@ -26,8 +28,10 @@ public:
         errors += (errors.empty() ? "" : "\n") + path + ": " + message;
     }
 
+    bool failed() const { return !errors.empty(); }
+
     void throwIfFailed() const {
-        if (!errors.empty())
+        if (failed())
             throw ScoreError(errors);
     }
 
@@ -77,6 +81,11 @@ std::string at(const std::string& path, std::size_t index) {
 }
 
 constexpr double maxBeats = 100000;
+constexpr double maxSeconds = 7200;
+constexpr double minTempo = 10;
+constexpr double maxTempo = 400;
+// tempo を手で合わせていれば、これより大きくずれることはまずない
+constexpr double maxQuietStretch = 0.1;
 
 std::optional<Note> readNote(Reader& reader, const Json& json, const std::string& path) {
     if (!json.is_array() || json.size() != 4) {
@@ -97,9 +106,8 @@ std::optional<Note> readNote(Reader& reader, const Json& json, const std::string
     return note;
 }
 
-std::vector<ControlPoint> readCurve(Reader& reader, const Json& points, const std::string& path, double min,
-                                    double max) {
-    std::vector<ControlPoint> curve;
+Curve readCurve(Reader& reader, const Json& points, const std::string& path, double min, double max) {
+    Curve curve;
     if (!points.is_array() || points.empty()) {
         reader.fail(path, "[[拍, 値], ...] の形ではありません");
         return curve;
@@ -117,6 +125,54 @@ std::vector<ControlPoint> readCurve(Reader& reader, const Json& points, const st
         curve.push_back(point);
     }
     return curve;
+}
+
+// 拍 0 は常に 0 秒。[0, 0] は書いても書かなくてもよい
+std::vector<SyncPoint> readSync(Reader& reader, const Json& json) {
+    std::vector<SyncPoint> points;
+    if (!json.is_array() || json.empty()) {
+        reader.fail("sync", "[[拍, 秒], ...] の形ではありません");
+        return points;
+    }
+    SyncPoint previous;
+    for (std::size_t i = 0; i < json.size(); ++i) {
+        const auto path = at("sync", i);
+        if (!json[i].is_array() || json[i].size() != 2) {
+            reader.fail(path, "[拍, 秒] の形ではありません");
+            continue;
+        }
+        const SyncPoint point{reader.number(json[i][0], at(path, 0), 0, maxBeats),
+                              reader.number(json[i][1], at(path, 1), 0, maxSeconds)};
+        if (i == 0 && point.beat == 0 && point.seconds == 0)
+            continue;
+        if (point.beat <= previous.beat || point.seconds <= previous.seconds) {
+            reader.fail(path, "拍と秒は、どちらも前の点より大きくしてください (拍 0 は 0 秒)");
+            continue;
+        }
+        points.push_back(point);
+        previous = point;
+    }
+    return points;
+}
+
+TempoMap readTempo(Reader& reader, const Json& json) {
+    Curve tempo{{0, 120}};
+    if (json.contains("tempo") && json["tempo"].is_array())
+        tempo = readCurve(reader, json["tempo"], "score.tempo", minTempo, maxTempo);
+    else
+        tempo[0].value = reader.number(json, "tempo", "score", 120, minTempo, maxTempo);
+    const auto sync = json.contains("sync") ? readSync(reader, json["sync"]) : std::vector<SyncPoint>{};
+    // 値が間違っていると、秒に直す計算ができない
+    if (reader.failed())
+        return {};
+    TempoMap map(tempo, sync);
+    for (const auto& section : map.sections())
+        if (section.slowest < minTempo || section.fastest > maxTempo)
+            reader.fail("sync",
+                        describe(section) + "。伸縮した後のテンポが範囲外です: " +
+                            Json(section.slowest < minTempo ? section.slowest : section.fastest).dump() +
+                            " (10 から 400)");
+    return map;
 }
 
 void readControls(Reader& reader, const Json& json, const std::string& path, Track& track) {
@@ -249,21 +305,9 @@ std::optional<Master> readMaster(Reader& reader, const Json& json, const std::st
     return master;
 }
 
-double interpolate(const std::vector<ControlPoint>& curve, double beat) {
-    const auto next =
-        std::upper_bound(curve.begin(), curve.end(), beat,
-                         [](double value, const ControlPoint& point) { return value < point.beat; });
-    if (next == curve.begin())
-        return curve.front().value;
-    if (next == curve.end())
-        return curve.back().value;
-    const auto& previous = *(next - 1);
-    return std::lerp(previous.value, next->value, (beat - previous.beat) / (next->beat - previous.beat));
-}
-
 // 折れ線を細かい段に分け、値が変わるところだけを渡す
 template <typename Convert, typename Add>
-void sampleCurve(const std::vector<ControlPoint>& curve, double stepBeats, Convert convert, Add add) {
+void sampleCurve(const Curve& curve, double stepBeats, Convert convert, Add add) {
     int previous = -1;
     const auto sample = [&](double beat) {
         const int value = convert(interpolate(curve, beat));
@@ -315,8 +359,9 @@ Score parseScore(std::string_view text) {
 
     Reader reader;
     Score score;
-    if (reader.object(json, "score", {"tempo", "tailSeconds", "reverbSeconds", "end", "master", "tracks"})) {
-        score.tempo = reader.number(json, "tempo", "score", 120, 10, 400);
+    if (reader.object(json, "score",
+                      {"tempo", "sync", "tailSeconds", "reverbSeconds", "end", "master", "tracks"})) {
+        score.tempo = readTempo(reader, json);
         score.tailSeconds = reader.number(json, "tailSeconds", "score", 3, 0, 60);
         score.reverbSeconds = reader.number(json, "reverbSeconds", "score", 2, 0.1, 20);
         if (json.contains("end"))
@@ -340,7 +385,7 @@ Score parseScore(std::string_view text) {
     return score;
 }
 
-std::vector<MidiEvent> toMidiEvents(const Track& track, double tempo) {
+std::vector<MidiEvent> toMidiEvents(const Track& track, const TempoMap& tempo) {
     // 同じ時刻では、前の音を止める → CC とピッチベンド → 次の音の順に送る
     enum Order { noteOff, control, noteOn };
     struct Pending {
@@ -379,7 +424,7 @@ std::vector<MidiEvent> toMidiEvents(const Track& track, double tempo) {
     std::vector<MidiEvent> events;
     events.reserve(pending.size());
     for (const auto& event : pending)
-        events.push_back({event.beat * 60 / tempo, event.data});
+        events.push_back({tempo.secondsAt(event.beat), event.data});
     return events;
 }
 
@@ -390,17 +435,30 @@ double durationSeconds(const Score& score) {
     for (const auto& track : score.tracks)
         for (const auto& note : track.notes)
             beats = std::max(beats, note.start + note.length);
-    const double lastNote = beats * 60 / score.tempo;
+    const double lastNote = score.tempo.secondsAt(beats);
     return std::max(lastNote, score.end ? score.end->seconds : 0) + score.tailSeconds;
+}
+
+std::string describe(const TempoSection& section) {
+    std::array<char, 200> text{};
+    std::snprintf(text.data(), text.size(),
+                  "%g 拍目から %g 拍目: %.2f 秒 (tempo どおりなら %.2f 秒、%+.1f%%)", section.fromBeat,
+                  section.toBeat, section.seconds, section.seconds / section.stretch,
+                  (section.stretch - 1) * 100);
+    return text.data();
 }
 
 std::vector<std::string> warningsFor(const Score& score) {
     std::vector<std::string> warnings;
+    for (const auto& section : score.tempo.sections())
+        if (std::abs(section.stretch - 1) > maxQuietStretch + 1e-9)
+            warnings.push_back("sync: " + describe(section) +
+                               "。10% を超えて伸縮しています。拍の数え間違いがないか確認してください");
     if (score.end && score.end->mode == Ending::Mode::natural) {
         const double end = durationSeconds(score);
         for (const auto& track : score.tracks) {
             const auto lost = std::count_if(track.notes.begin(), track.notes.end(), [&](const Note& note) {
-                return note.start * 60 / score.tempo >= end;
+                return score.tempo.secondsAt(note.start) >= end;
             });
             if (lost > 0)
                 warnings.push_back(track.name + ": 曲の終わりより後に始まる " + std::to_string(lost) +
