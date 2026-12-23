@@ -7,9 +7,10 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "core/signal.hpp"
+
 namespace pipopipo {
 
-inline constexpr double sampleRate = 48000;
 // 大きすぎると、内部のバッファが足りずに処理を飛ばす音源がある (sfizz は 1024 まで)
 inline constexpr int blockSize = 512;
 

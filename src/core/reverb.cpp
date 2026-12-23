@@ -21,7 +21,7 @@ constexpr double pi = 3.14159265358979323846;
 
 class Delay {
 public:
-    Delay(double seconds, double sampleRate)
+    Delay(double seconds)
         : buffer(static_cast<std::size_t>(std::max(1L, std::lround(seconds * sampleRate)))) {}
 
     double read() const { return buffer[position]; }
@@ -41,10 +41,10 @@ private:
 // 1 チャンネルぶんの前処理: 低音を削り、初期の遅れを付け、オールパスで音の粒を細かくする
 class InputStage {
 public:
-    InputStage(double sampleRate, double scale)
-        : lowCut(1 - std::exp(-2 * pi * lowCutHz / sampleRate)), preDelay(preDelaySeconds, sampleRate) {
+    InputStage(double scale)
+        : lowCut(1 - std::exp(-2 * pi * lowCutHz / sampleRate)), preDelay(preDelaySeconds) {
         for (const auto seconds : diffuserSeconds)
-            diffusers.emplace_back(seconds * scale, sampleRate);
+            diffusers.emplace_back(seconds * scale);
     }
 
     double process(double input) {
@@ -70,10 +70,9 @@ private:
 // Feedback Delay Network。8 本の遅延の出力を Householder 行列で混ぜて戻す
 class Network {
 public:
-    Network(double sampleRate, double decaySeconds)
-        : left(sampleRate, 1), right(sampleRate, rightDiffuserScale) {
+    Network(double decaySeconds) : left(1), right(rightDiffuserScale) {
         for (std::size_t i = 0; i < lineCount; ++i) {
-            lines.emplace_back(lineSeconds[i], sampleRate);
+            lines.emplace_back(lineSeconds[i]);
             gains[i] = std::pow(10, -3 * static_cast<double>(lines[i].size()) / sampleRate / decaySeconds);
         }
     }
@@ -106,8 +105,8 @@ private:
 };
 
 // インパルス応答のエネルギーを 1 にする倍率
-double normalization(double sampleRate, double decaySeconds) {
-    Network network(sampleRate, decaySeconds);
+double normalization(double decaySeconds) {
+    Network network(decaySeconds);
     const auto samples = static_cast<int>(sampleRate * (decaySeconds + 0.2));
     double energy = 0;
     for (int i = 0; i < samples; ++i) {
@@ -119,9 +118,9 @@ double normalization(double sampleRate, double decaySeconds) {
 
 } // namespace
 
-StereoSignal reverberate(const StereoSignal& input, double sampleRate, double decaySeconds) {
-    const auto scale = normalization(sampleRate, decaySeconds);
-    Network network(sampleRate, decaySeconds);
+StereoSignal reverberate(const StereoSignal& input, double decaySeconds) {
+    const auto scale = normalization(decaySeconds);
+    Network network(decaySeconds);
     StereoSignal output;
     output.left.reserve(input.left.size());
     output.right.reserve(input.left.size());

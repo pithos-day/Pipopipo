@@ -1,25 +1,13 @@
 #include <fstream>
 
 #include <catch2/catch_test_macros.hpp>
-#include <unistd.h>
 
 #include "core/instrument.hpp"
 #include "core/sfizz_preset.hpp"
+#include "temporary_directory.hpp"
 
 using namespace pipopipo;
 namespace fs = std::filesystem;
-
-namespace {
-struct TemporaryDirectory {
-    TemporaryDirectory() {
-        auto pattern = (fs::temp_directory_path() / "pipopipo-test-XXXXXX").string();
-        REQUIRE(mkdtemp(pattern.data()) != nullptr);
-        path = pattern;
-    }
-    ~TemporaryDirectory() { fs::remove_all(path); }
-    fs::path path;
-};
-} // namespace
 
 TEST_CASE("楽器を保存して読み戻す") {
     const TemporaryDirectory directory;
