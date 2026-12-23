@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -33,10 +34,19 @@ struct Track {
     std::vector<ControlPoint> bend;                    // ピッチベンドの折れ線。値は半音
 };
 
+struct Ending {
+    // natural: 余韻を残して消える / loop: 継ぎ目なくくり返せる / cut: 全部の音をその時刻で切る
+    enum class Mode { natural, loop, cut };
+    Mode mode = Mode::natural;
+    double seconds = 0;       // 曲の長さ。natural と cut は、この後に tailSeconds の余韻が付く
+    double fadeSeconds = 0.5; // natural と cut で、余韻の最後にかけるフェード
+};
+
 struct Score {
     double tempo = 120;
-    double tailSeconds = 3;   // 最後の音が切れた後に残す余韻
-    double reverbSeconds = 2; // 残響が 60 dB 下がるまでの時間
+    double tailSeconds = 3;    // 最後の音が切れた後に残す余韻
+    double reverbSeconds = 2;  // 残響が 60 dB 下がるまでの時間
+    std::optional<Ending> end; // なければ、最後の音に余韻を付けて終わる
     std::vector<Track> tracks;
 };
 
@@ -57,6 +67,10 @@ int parsePitch(std::string_view name);
 
 std::vector<MidiEvent> toMidiEvents(const Track& track, double tempo);
 
+// 音源を鳴らす長さ (秒)。余韻を含む
 double durationSeconds(const Score& score);
+
+// 書き出しは続けられるが、意図と違うかもしれない点
+std::vector<std::string> warningsFor(const Score& score);
 
 } // namespace pipopipo

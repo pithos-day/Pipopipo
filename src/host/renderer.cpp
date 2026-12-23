@@ -7,6 +7,7 @@
 #include <numeric>
 #include <stdexcept>
 
+#include "core/ending.hpp"
 #include "core/reverb.hpp"
 #include "host/audio_file.hpp"
 #include "host/plugin_host.hpp"
@@ -46,9 +47,15 @@ void warmUp(juce::AudioPluginInstance& plugin, const Track& track) {
     plugin.reset();
 }
 
-StereoSignal renderTrack(juce::AudioPluginInstance& plugin, const Track& track, double tempo, int samples) {
+std::vector<MidiEvent> eventsOf(const Track& track, const Score& score) {
+    auto events = toMidiEvents(track, score.tempo);
+    return score.end && score.end->mode == Ending::Mode::cut ? cutEvents(events, score.end->seconds) : events;
+}
+
+StereoSignal renderTrack(juce::AudioPluginInstance& plugin, const std::vector<MidiEvent>& midiEvents,
+                         int samples) {
     juce::MidiBuffer events;
-    for (const auto& event : toMidiEvents(track, tempo))
+    for (const auto& event : midiEvents)
         events.addEvent(event.data.data(), static_cast<int>(event.data.size()),
                         static_cast<int>(std::lround(event.seconds * sampleRate)));
 
@@ -113,7 +120,8 @@ std::filesystem::path trackPath(const std::filesystem::path& output, const Track
 }
 
 void renderTracks(const Score& score, const InstrumentStore& instruments, const std::filesystem::path& home,
-                  const std::filesystem::path& output, int samples, int jobs) {
+                  const std::filesystem::path& output, int jobs) {
+    const auto samples = static_cast<int>(samplesToPlay(score));
     const auto order = heaviestFirst(score.tracks);
     std::vector<std::string> names;
     for (const auto index : order)
@@ -127,10 +135,13 @@ void renderTracks(const Score& score, const InstrumentStore& instruments, const 
             const auto plugin = host.load(instrument.plugin, instruments.readPreset(instrument.name),
                                           PluginHost::Mode::offline);
             warmUp(*plugin, track);
-            auto signal = renderTrack(*plugin, track, score.tempo, samples);
+            auto signal = renderTrack(*plugin, eventsOf(track, score), samples);
             plugin->releaseResources();
             applyGainAndPan(signal, track);
+            fadeLoopTail(signal, score);
+            // 残響は、終わり方を付ける前の音から作る必要がある。付けるのは、残響に送った後の親プロセス
             writeWav(trackPath(output, track), signal, SampleFormat::float32);
+            applyEnding(signal, score);
             report(track.name, signal);
         }
     });
@@ -145,20 +156,25 @@ void renderScore(const Score& score, const InstrumentStore& instruments, const s
         instruments.load(track.instrument);
     std::filesystem::create_directories(output);
 
-    const auto samples = static_cast<int>(std::ceil(durationSeconds(score) * sampleRate));
-    renderTracks(score, instruments, home, output, samples, jobs);
+    renderTracks(score, instruments, home, output, jobs);
 
     // 足す順で丸めが変わらないよう、終わった順ではなく譜面の順に足す
-    StereoSignal mix(static_cast<std::size_t>(samples));
-    StereoSignal send(static_cast<std::size_t>(samples));
+    StereoSignal mix(samplesToPlay(score));
+    applyEnding(mix, score);
+    StereoSignal send(samplesToReverberate(score));
     for (const auto& track : score.tracks) {
-        const auto signal = readWav(trackPath(output, track));
-        addTo(mix, signal);
+        auto signal = readWav(trackPath(output, track));
         addTo(send, signal, static_cast<float>(track.reverb));
+        if (score.end) {
+            applyEnding(signal, score);
+            writeWav(trackPath(output, track), signal, SampleFormat::float32);
+        }
+        addTo(mix, signal);
     }
     if (std::any_of(score.tracks.begin(), score.tracks.end(),
                     [](const Track& track) { return track.reverb > 0; })) {
-        const auto wet = reverberate(send, score.reverbSeconds);
+        auto wet = reverberate(send, score.reverbSeconds);
+        applyEnding(wet, score);
         writeWav(output / "reverb.wav", wet, SampleFormat::float32);
         report("reverb", wet);
         addTo(mix, wet);

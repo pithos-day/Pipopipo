@@ -26,7 +26,25 @@
 - `tempo`: 1 分あたりの拍数。10 から 400（既定 120）。曲の途中では変えられない
 - `tailSeconds`: 最後の音の後に残す余韻の秒数。0 から 60（既定 3）。残響が途中で切れないよう、`reverbSeconds` 以上にする
 - `reverbSeconds`: 残響が 60 dB 下がるまでの秒数。0.1 から 20（既定 2）。全トラックで共通
+- `end`: [終わり方](#終わり方)。なければ、最後の音に `tailSeconds` の余韻を付けて終わる
 - `tracks`: 1 つ以上のトラック
+
+## 終わり方
+
+```json
+"end": { "mode": "natural", "seconds": 60, "fadeSeconds": 3 }
+```
+
+- `mode`
+  - `natural`: 余韻を残し、最後の `fadeSeconds` でフェードする
+  - `cut`: `seconds` で鳴っている音をすべて止め、余韻だけを残して、最後の `fadeSeconds` でフェードする
+  - `loop`: `seconds` を過ぎた音と残響を曲の頭に重ね、継ぎ目なくくり返せるようにする
+- `seconds`: 曲の長さ。1 から 7200。ファイルの長さは、`loop` ではこの長さとちょうど同じ、`natural` と `cut` では `seconds` + `tailSeconds` になる
+- `fadeSeconds`: フェードの秒数。0 から 60（既定 0.5）。`loop` では使えない
+
+`mix.wav`、トラックごとの WAV、`reverb.wav` のすべてにかかる。
+
+`loop` で頭に重ねる余韻は `tailSeconds` の長さで切る。余韻の長い音源では長めにする。残響は `tailSeconds` と関係なく、消えるまで重ねる。
 
 ## トラック
 

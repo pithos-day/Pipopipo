@@ -179,6 +179,29 @@ Track readTrack(Reader& reader, const Json& json, const std::string& path) {
     return track;
 }
 
+std::optional<Ending> readEnding(Reader& reader, const Json& json, const std::string& path,
+                                 double tailSeconds) {
+    if (!reader.object(json, path, {"mode", "seconds", "fadeSeconds"}))
+        return std::nullopt;
+    Ending ending;
+    const auto mode = reader.text(json, "mode", path);
+    if (mode == "loop")
+        ending.mode = Ending::Mode::loop;
+    else if (mode == "cut")
+        ending.mode = Ending::Mode::cut;
+    else if (!mode.empty() && mode != "natural")
+        reader.fail(path + ".mode", "natural、loop、cut のどれかで指定してください: " + mode);
+    if (!json.contains("seconds"))
+        reader.fail(path + ".seconds", "曲の長さ (秒) が必要です");
+    ending.seconds = reader.number(json, "seconds", path, 1, 1, 7200);
+    if (ending.mode == Ending::Mode::loop && json.contains("fadeSeconds"))
+        reader.fail(path + ".fadeSeconds", "loop では使えません");
+    ending.fadeSeconds = reader.number(json, "fadeSeconds", path, 0.5, 0, 60);
+    if (ending.fadeSeconds > ending.seconds + tailSeconds)
+        reader.fail(path + ".fadeSeconds", "曲の長さを超えています");
+    return ending;
+}
+
 double interpolate(const std::vector<ControlPoint>& curve, double beat) {
     const auto next =
         std::upper_bound(curve.begin(), curve.end(), beat,
@@ -245,10 +268,12 @@ Score parseScore(std::string_view text) {
 
     Reader reader;
     Score score;
-    if (reader.object(json, "score", {"tempo", "tailSeconds", "reverbSeconds", "tracks"})) {
+    if (reader.object(json, "score", {"tempo", "tailSeconds", "reverbSeconds", "end", "tracks"})) {
         score.tempo = reader.number(json, "tempo", "score", 120, 10, 400);
         score.tailSeconds = reader.number(json, "tailSeconds", "score", 3, 0, 60);
         score.reverbSeconds = reader.number(json, "reverbSeconds", "score", 2, 0.1, 20);
+        if (json.contains("end"))
+            score.end = readEnding(reader, json["end"], "end", score.tailSeconds);
         if (!json.contains("tracks") || !json["tracks"].is_array() || json["tracks"].empty()) {
             reader.fail("tracks", "1 つ以上のトラックが必要です");
         } else {
@@ -310,11 +335,30 @@ std::vector<MidiEvent> toMidiEvents(const Track& track, double tempo) {
 }
 
 double durationSeconds(const Score& score) {
+    if (score.end && score.end->mode != Ending::Mode::loop)
+        return score.end->seconds + score.tailSeconds;
     double beats = 0;
     for (const auto& track : score.tracks)
         for (const auto& note : track.notes)
             beats = std::max(beats, note.start + note.length);
-    return beats * 60 / score.tempo + score.tailSeconds;
+    const double lastNote = beats * 60 / score.tempo;
+    return std::max(lastNote, score.end ? score.end->seconds : 0) + score.tailSeconds;
+}
+
+std::vector<std::string> warningsFor(const Score& score) {
+    std::vector<std::string> warnings;
+    if (score.end && score.end->mode == Ending::Mode::natural) {
+        const double end = durationSeconds(score);
+        for (const auto& track : score.tracks) {
+            const auto lost = std::count_if(track.notes.begin(), track.notes.end(), [&](const Note& note) {
+                return note.start * 60 / score.tempo >= end;
+            });
+            if (lost > 0)
+                warnings.push_back(track.name + ": 曲の終わりより後に始まる " + std::to_string(lost) +
+                                   " 個の音は鳴りません");
+        }
+    }
+    return warnings;
 }
 
 } // namespace pipopipo
