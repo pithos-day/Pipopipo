@@ -1,3 +1,4 @@
+#include <clocale>
 #include <cstdio>
 #include <exception>
 #include <functional>
@@ -8,6 +9,7 @@
 #include "core/instrument.hpp"
 #include "core/score.hpp"
 #include "core/sfizz_preset.hpp"
+#include "host/editor.hpp"
 #include "host/environment.hpp"
 #include "host/plugin_host.hpp"
 #include "host/renderer.hpp"
@@ -41,9 +43,31 @@ void addSfz(const InstrumentStore& instruments, const std::string& name, const s
     instruments.save({name, "sfizz"});
 }
 
+void editInstrument(PluginHost& host, const InstrumentStore& instruments, const std::string& name,
+                    const std::vector<std::string>& phrase) {
+    std::vector<int> pitches;
+    for (const auto& note : phrase) {
+        pitches.push_back(parsePitch(note));
+        if (pitches.back() < 0)
+            throw std::runtime_error("音名を読めません: " + note);
+    }
+    const auto instrument = instruments.load(name);
+    const auto plugin =
+        host.load(instrument.plugin, instruments.readPreset(name), PluginHost::Mode::realtime);
+    if (const auto preset = editSound(*plugin, name + " - " + instrument.plugin, pitches)) {
+        instruments.writePreset(name, *preset);
+        std::printf("保存しました: %s\n", name.c_str());
+    } else {
+        std::printf("保存せずに閉じました: %s\n", name.c_str());
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
+    // ウィンドウのタイトルの文字コード変換に使われる。数値の書式は変えない
+    std::setlocale(LC_CTYPE, "");
+
     CLI::App app{"AI が書いた譜面を VST 音源で鳴らすヘッドレス DAW"};
     app.set_version_flag("--version", PIPOPIPO_VERSION);
     app.require_subcommand(1);
@@ -77,6 +101,16 @@ int main(int argc, char** argv) {
         run = [&](PluginHost&, const InstrumentStore& instruments) { addSfz(instruments, name, file); };
     });
 
+    std::vector<std::string> phrase{"C4", "E4", "G4", "C5"};
+    auto* edit = app.add_subcommand("edit", "音源の画面を開き、試奏しながら音色を選んで保存する");
+    edit->add_option("name", name, "登録した楽器の名前")->required();
+    edit->add_option("--phrase", phrase, "試奏で繰り返す音 (例: --phrase C3 G3 C4)")->capture_default_str();
+    edit->callback([&] {
+        run = [&](PluginHost& host, const InstrumentStore& instruments) {
+            editInstrument(host, instruments, name, phrase);
+        };
+    });
+
     auto* render = app.add_subcommand("render", "譜面 (JSON) を WAV に書き出す");
     render->add_option("score", file, "譜面")->required()->check(CLI::ExistingFile);
     render->add_option("-o,--output", output, "出力先のディレクトリ")->capture_default_str();
@@ -90,7 +124,7 @@ int main(int argc, char** argv) {
 
     try {
         const auto home = homeDirectory();
-        prepareWineEnvironment(home);
+        prepareEnvironment(home);
         const juce::ScopedJuceInitialiser_GUI juce;
         PluginHost host(home);
         run(host, InstrumentStore(home / "instruments"));

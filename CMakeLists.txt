@@ -38,8 +38,8 @@ target_compile_definitions(
 target_include_directories(pipopipo_juce SYSTEM
                            INTERFACE $<TARGET_PROPERTY:pipopipo_juce,INCLUDE_DIRECTORIES>)
 
-add_executable(pipopipo src/main.cpp src/host/environment.cpp src/host/plugin_host.cpp
-                         src/host/renderer.cpp)
+add_executable(pipopipo src/main.cpp src/host/editor.cpp src/host/environment.cpp
+                         src/host/plugin_host.cpp src/host/renderer.cpp)
 target_compile_definitions(pipopipo PRIVATE PIPOPIPO_VERSION="${PROJECT_VERSION}")
 target_link_libraries(pipopipo PRIVATE pipopipo_warnings pipopipo_core pipopipo_juce
                                        CLI11::CLI11)

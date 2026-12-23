@@ -18,6 +18,17 @@ void set(const char* name, const std::string& value) {
         throw std::runtime_error(std::string("環境変数を設定できません: ") + name);
 }
 
+// ALSA の既定の出力が PipeWire に繋がっていない環境でも、普段と同じ出力先で試奏できるようにする
+void preferPipeWire() {
+    const fs::path base = "/usr/share/alsa/alsa.conf";
+    const fs::path directory = "/usr/share/alsa/alsa.conf.d";
+    const auto plugin = directory / "50-pipewire.conf";
+    const auto fallback = directory / "99-pipewire-default.conf";
+    if (variable("ALSA_CONFIG_PATH").empty() && fs::exists(base) && fs::exists(plugin) &&
+        fs::exists(fallback))
+        set("ALSA_CONFIG_PATH", base.string() + ":" + plugin.string() + ":" + fallback.string());
+}
+
 } // namespace
 
 fs::path homeDirectory() {
@@ -34,13 +45,17 @@ fs::path homeDirectory() {
     return user / ".local/share/pipopipo";
 }
 
-void prepareWineEnvironment(const fs::path& home) {
+void prepareEnvironment(const fs::path& home) {
+    preferPipeWire();
     set("WINEPREFIX", home / "prefix");
     set("WINEDLLOVERRIDES", "winemenubuilder.exe=d;mscoree=d;mshtml=d");
     if (variable("WINEDEBUG").empty())
         set("WINEDEBUG", "-all");
     // yabridge の本体は $XDG_DATA_HOME/yabridge から探される
     set("XDG_DATA_HOME", home);
+    // yabridge は音源を起動するたびに memlock の警告などをデスクトップ通知で出し、止める設定がない。
+    // D-Bus に繋がらないようにして、通知の代わりに下のログへ書かせる
+    set("DBUS_SESSION_BUS_ADDRESS", "disabled:");
     // 音源と Wine の出力が端末に混ざらないよう、ログはファイルに分ける
     const auto log = home / "logs/yabridge.log";
     fs::create_directories(log.parent_path());
