@@ -41,7 +41,7 @@ target_include_directories(pipopipo_juce SYSTEM
 
 add_executable(pipopipo src/main.cpp src/host/editor.cpp src/host/environment.cpp
                          src/host/plugin_host.cpp src/host/renderer.cpp
-                         src/host/window_identity.cpp)
+                         src/host/x11_window.cpp)
 target_compile_definitions(pipopipo PRIVATE PIPOPIPO_VERSION="${PROJECT_VERSION}")
 target_link_libraries(pipopipo PRIVATE pipopipo_warnings pipopipo_core pipopipo_juce
                                        CLI11::CLI11 X11::X11)

@@ -6,7 +6,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 
 #include "host/plugin_host.hpp"
-#include "host/window_identity.hpp"
+#include "host/x11_window.hpp"
 
 namespace pipopipo {
 namespace {
@@ -118,19 +118,38 @@ private:
     juce::TextButton saveButton{juce::String::fromUTF8("保存して閉じる")};
 };
 
-class EditorWindow : public juce::DocumentWindow {
+class EditorWindow : public juce::DocumentWindow, private juce::Timer {
 public:
     EditorWindow(const juce::String& title, EditorContent& content)
         : DocumentWindow(title, juce::Colours::black, closeButton) {
         setUsingNativeTitleBar(true);
         setContentNonOwned(&content, true);
         centreWithSize(getWidth(), getHeight());
-        setWindowIdentity(reinterpret_cast<unsigned long>(getWindowHandle()), title.toStdString());
+        x11.emplace(reinterpret_cast<unsigned long>(getWindowHandle()));
+        x11->setIdentity(title.toStdString());
         setVisible(true);
+        startTimer(100);
     }
+    ~EditorWindow() override { stopTimer(); }
 
     std::function<void()> onCloseButton;
     void closeButtonPressed() override { onCloseButton(); }
+
+private:
+    // yabridge
+    // が画面を埋め込み終える時点はわからないので、開いた直後はしばらく繰り返し、後は動いた時に知らせる
+    void timerCallback() override {
+        const auto position = x11->position();
+        if (remainingAnnouncements > 0 || position != announced) {
+            x11->announcePosition();
+            announced = position;
+            remainingAnnouncements = std::max(0, remainingAnnouncements - 1);
+        }
+    }
+
+    std::optional<X11Window> x11;
+    std::optional<X11Window::Position> announced;
+    int remainingAnnouncements = 30;
 };
 
 // 試奏の音を出す。書き出しと同じブロック幅とチャンネル構成で処理し、出力の都合に合わせて切り分ける。
