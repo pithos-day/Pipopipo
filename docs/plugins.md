@@ -17,7 +17,9 @@ scripts/install-plugin.sh setup.exe
 scripts/install-plugin.sh "Surge XT.vst3"
 ```
 
-yabridge は、Wine 9.22 以降に対応した開発版のビルドを固定して使う。配布元の自動ビルドは 2027 年 2 月 6 日に消える。その後に新しく環境を作るには、`~/.local/share/pipopipo/downloads` の 2 つのファイルを写すか、`scripts/setup-wine.sh` で固定しているビルドを更新する。
+JUCE 製の音源の画面が止まらないよう、[DXVK](https://github.com/doitsujin/dxvk) も入れる。画面の表示には Vulkan が使える GPU とドライバーが必要になる。
+
+yabridge は、Wine 9.22 以降に対応した開発版のビルドを固定して使う。配布元の自動ビルドは 2027 年 2 月 6 日に消える。その後に新しく環境を作るには、`~/.local/share/pipopipo/downloads` の yabridge の 2 つのファイルを写すか、`scripts/setup-wine.sh` で固定しているビルドを更新する。
 
 ## SFZ
 
