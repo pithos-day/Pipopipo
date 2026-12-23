@@ -1,9 +1,102 @@
+#include <cstdio>
+#include <exception>
+#include <functional>
+
 #include <CLI/CLI.hpp>
+#include <juce_events/juce_events.h>
+
+#include "core/instrument.hpp"
+#include "core/score.hpp"
+#include "core/sfizz_preset.hpp"
+#include "host/environment.hpp"
+#include "host/plugin_host.hpp"
+#include "host/renderer.hpp"
+
+using namespace pipopipo;
+
+namespace {
+
+void requireNew(const InstrumentStore& instruments, const std::string& name) {
+    if (instruments.contains(name))
+        throw std::runtime_error("同じ名前の楽器があります: " + name);
+}
+
+void listPlugins(PluginHost& host) {
+    for (const auto& plugin : host.scan())
+        std::printf("%s\t%s\t%s\n", plugin.name.toRawUTF8(), plugin.isInstrument ? "音源" : "エフェクト",
+                    plugin.manufacturerName.toRawUTF8());
+}
+
+void addInstrument(PluginHost& host, const InstrumentStore& instruments, const Instrument& instrument) {
+    requireNew(instruments, instrument.name);
+    // 読み込めない音源を登録しないよう確かめ、初期音色も保存しておく
+    const auto plugin = host.load(instrument.plugin, {}, PluginHost::Mode::offline);
+    instruments.writePreset(instrument.name, readPreset(*plugin));
+    instruments.save(instrument);
+}
+
+void addSfz(const InstrumentStore& instruments, const std::string& name, const std::string& sfz) {
+    requireNew(instruments, name);
+    instruments.writePreset(name, makeSfizzPreset(sfz));
+    instruments.save({name, "sfizz"});
+}
+
+} // namespace
 
 int main(int argc, char** argv) {
     CLI::App app{"AI が書いた譜面を VST 音源で鳴らすヘッドレス DAW"};
     app.set_version_flag("--version", PIPOPIPO_VERSION);
-    app.require_subcommand(0, 1);
+    app.require_subcommand(1);
+
+    std::string name, plugin, file, output = "out";
+    std::function<void(PluginHost&, const InstrumentStore&)> run;
+
+    app.add_subcommand("plugins", "使える VST3 を一覧にする")->callback([&] {
+        run = [](PluginHost& host, const InstrumentStore&) { listPlugins(host); };
+    });
+    app.add_subcommand("instruments", "登録した楽器を一覧にする")->callback([&] {
+        run = [](PluginHost&, const InstrumentStore& instruments) {
+            for (const auto& instrument : instruments.list())
+                std::printf("%s\t%s\n", instrument.name.c_str(), instrument.plugin.c_str());
+        };
+    });
+
+    auto* add = app.add_subcommand("add", "音源を楽器として登録する");
+    add->add_option("name", name, "譜面から参照する名前")->required();
+    add->add_option("plugin", plugin, "plugins に出る音源の名前")->required();
+    add->callback([&] {
+        run = [&](PluginHost& host, const InstrumentStore& instruments) {
+            addInstrument(host, instruments, {name, plugin});
+        };
+    });
+
+    auto* sfz = app.add_subcommand("add-sfz", "SFZ ファイルを sfizz で鳴らす楽器として登録する");
+    sfz->add_option("name", name, "譜面から参照する名前")->required();
+    sfz->add_option("file", file, "SFZ ファイル")->required()->check(CLI::ExistingFile);
+    sfz->callback([&] {
+        run = [&](PluginHost&, const InstrumentStore& instruments) { addSfz(instruments, name, file); };
+    });
+
+    auto* render = app.add_subcommand("render", "譜面 (JSON) を WAV に書き出す");
+    render->add_option("score", file, "譜面")->required()->check(CLI::ExistingFile);
+    render->add_option("-o,--output", output, "出力先のディレクトリ")->capture_default_str();
+    render->callback([&] {
+        run = [&](PluginHost& host, const InstrumentStore& instruments) {
+            renderScore(parseScore(readFile(file)), instruments, host, output);
+        };
+    });
+
     CLI11_PARSE(app, argc, argv);
-    return 0;
+
+    try {
+        const auto home = homeDirectory();
+        prepareWineEnvironment(home);
+        const juce::ScopedJuceInitialiser_GUI juce;
+        PluginHost host(home);
+        run(host, InstrumentStore(home / "instruments"));
+        return 0;
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "%s\n", error.what());
+        return 1;
+    }
 }
