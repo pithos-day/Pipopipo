@@ -25,4 +25,5 @@ if(BUILD_TESTING)
   pipopipo_declare(Catch2 catchorg/Catch2 08092139210881f01a34e60c5f2fd6afa0ea4024
                    c66daf9f31712f673ebdffb074c90b5d7e61ea50adc6a1d2db95e798af027940)
   FetchContent_MakeAvailable(Catch2)
+  list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 endif()

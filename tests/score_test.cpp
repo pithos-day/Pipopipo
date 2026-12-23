@@ -1,0 +1,99 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include "core/score.hpp"
+
+using namespace pipopipo;
+using Catch::Matchers::ContainsSubstring;
+using Catch::Matchers::WithinAbs;
+
+namespace {
+std::string errorOf(std::string_view json) {
+    try {
+        parseScore(json);
+    } catch (const ScoreError& error) {
+        return error.what();
+    }
+    return {};
+}
+} // namespace
+
+TEST_CASE("音名を MIDI ノート番号にする") {
+    CHECK(parsePitch("C4") == 60);
+    CHECK(parsePitch("F#3") == 54);
+    CHECK(parsePitch("Bb5") == 82);
+    CHECK(parsePitch("C-1") == 0);
+    CHECK(parsePitch("G9") == 127);
+    for (const auto* name : {"", "H4", "C", "C#", "c4", "C10", "G#9", "Cb-1", "C4x"})
+        CHECK(parsePitch(name) == -1);
+}
+
+TEST_CASE("譜面を読み込む") {
+    const auto score = parseScore(R"({"tempo": 60, "tracks": [
+        {"name": "a", "instrument": "strings", "gainDb": -3, "pan": 0.5,
+         "notes": [[0, 1, "C4", 100], [1, 2, 62, 80]], "cc": {"11": [[0, 10], [2, 20]]}}]})");
+    REQUIRE(score.tracks.size() == 1);
+    const auto& track = score.tracks[0];
+    CHECK(track.instrument == "strings");
+    CHECK(track.gainDb == -3);
+    CHECK(track.pan == 0.5);
+    REQUIRE(track.notes.size() == 2);
+    CHECK(track.notes[0].pitch == 60);
+    CHECK(track.notes[1].pitch == 62);
+    CHECK(track.controls.at(11).size() == 2);
+    CHECK_THAT(durationSeconds(score), WithinAbs(6, 1e-9));
+}
+
+TEST_CASE("譜面の間違いを場所付きですべて報告する") {
+    const auto error = errorOf(R"({"tempo": 1000, "tracks": [
+        {"name": "a", "instrument": "x", "volume": 1, "notes": [[0, 1, "H4", 100], [0, 1, 60], [0, 1, 60, 200]]},
+        {"name": "a", "notes": [[0, 2, 60, 100], [1, 1, 60, 100]], "cc": {"mod": [[0, 1]], "1": [[2, 0], [1, 0]]}}]})");
+    CHECK_THAT(error, ContainsSubstring("score.tempo: 範囲外"));
+    CHECK_THAT(error, ContainsSubstring("tracks[0]: 知らないキーです: volume"));
+    CHECK_THAT(error, ContainsSubstring("tracks[0].notes[0][2]: 音名を読めません"));
+    CHECK_THAT(error, ContainsSubstring("tracks[0].notes[1]:"));
+    CHECK_THAT(error, ContainsSubstring("tracks[0].notes[2][3]: 範囲外"));
+    CHECK_THAT(error, ContainsSubstring("tracks[1].instrument:"));
+    CHECK_THAT(error, ContainsSubstring("tracks[1].name: トラック名が重複"));
+    CHECK_THAT(error, ContainsSubstring("1.0 拍目で前の音と重なって"));
+    CHECK_THAT(error, ContainsSubstring("tracks[1].cc.mod:"));
+    CHECK_THAT(error, ContainsSubstring("tracks[1].cc.1[1]: 拍が前の点より戻って"));
+}
+
+TEST_CASE("JSON でない入力と、ファイル名に使えないトラック名を拒む") {
+    CHECK_THAT(errorOf("{"), ContainsSubstring("JSON として読めません"));
+    CHECK_THAT(errorOf("[]"), ContainsSubstring("オブジェクトではありません"));
+    CHECK_THAT(errorOf(R"({"tracks": [{"name": "../a", "instrument": "x", "notes": [[0, 1, 60, 1]]}]})"),
+               ContainsSubstring("ファイル名に使えない"));
+}
+
+TEST_CASE("同じ時刻では、ノートオフ、CC、ノートオンの順に送る") {
+    Track track;
+    track.notes = {{0, 1, 60, 100}, {1, 1, 60, 90}};
+    track.controls[1] = {{1, 64}, {1, 65}};
+    const auto events = toMidiEvents(track, 120);
+    std::vector<int> atHalfSecond;
+    for (const auto& event : events)
+        if (event.seconds == 0.5)
+            atHalfSecond.push_back(event.data[0]);
+    CHECK(atHalfSecond == std::vector<int>{0x80, 0xB0, 0x90});
+}
+
+TEST_CASE("CC を点の間で補間し、端の値を保つ") {
+    Track track;
+    track.notes = {{0, 8, 60, 100}};
+    track.controls[11] = {{2, 0}, {4, 100}};
+    std::vector<MidiEvent> controls;
+    for (const auto& event : toMidiEvents(track, 60))
+        if (event.data[0] == 0xB0)
+            controls.push_back(event);
+    REQUIRE(controls.size() > 10);
+    CHECK(controls.front().seconds == 0);
+    CHECK(controls.front().data[2] == 0);
+    CHECK_THAT(controls.back().seconds, WithinAbs(4, 1e-9));
+    CHECK(controls.back().data[2] == 100);
+    for (const auto& event : controls)
+        if (std::abs(event.seconds - 3) < 1e-9)
+            CHECK(event.data[2] == 50);
+}
