@@ -15,6 +15,10 @@ namespace {
 using Json = nlohmann::json;
 
 constexpr double controlStepBeats = 1.0 / 24;
+// 音程の滑らかさは耳につきやすいので、CC より細かく刻む
+constexpr double bendStepBeats = 1.0 / 192;
+// MIDI の既定。多くの音源がこの幅で反応する
+constexpr double bendRangeSemitones = 2;
 
 class Reader {
 public:
@@ -93,6 +97,28 @@ std::optional<Note> readNote(Reader& reader, const Json& json, const std::string
     return note;
 }
 
+std::vector<ControlPoint> readCurve(Reader& reader, const Json& points, const std::string& path, double min,
+                                    double max) {
+    std::vector<ControlPoint> curve;
+    if (!points.is_array() || points.empty()) {
+        reader.fail(path, "[[拍, 値], ...] の形ではありません");
+        return curve;
+    }
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const auto pointPath = at(path, i);
+        if (!points[i].is_array() || points[i].size() != 2) {
+            reader.fail(pointPath, "[拍, 値] の形ではありません");
+            continue;
+        }
+        const ControlPoint point{reader.number(points[i][0], at(pointPath, 0), 0, maxBeats),
+                                 reader.number(points[i][1], at(pointPath, 1), min, max)};
+        if (!curve.empty() && point.beat < curve.back().beat)
+            reader.fail(pointPath, "拍が前の点より戻っています");
+        curve.push_back(point);
+    }
+    return curve;
+}
+
 void readControls(Reader& reader, const Json& json, const std::string& path, Track& track) {
     if (!json.is_object()) {
         reader.fail(path, "オブジェクトではありません");
@@ -108,23 +134,7 @@ void readControls(Reader& reader, const Json& json, const std::string& path, Tra
             reader.fail(controlPath, "CC 番号は 0 から 119 で指定してください");
             continue;
         }
-        if (!points.is_array() || points.empty()) {
-            reader.fail(controlPath, "[[拍, 値], ...] の形ではありません");
-            continue;
-        }
-        auto& curve = track.controls[std::stoi(key)];
-        for (std::size_t i = 0; i < points.size(); ++i) {
-            const auto pointPath = at(controlPath, i);
-            if (!points[i].is_array() || points[i].size() != 2) {
-                reader.fail(pointPath, "[拍, 値] の形ではありません");
-                continue;
-            }
-            const ControlPoint point{reader.number(points[i][0], at(pointPath, 0), 0, maxBeats),
-                                     reader.number(points[i][1], at(pointPath, 1), 0, 127)};
-            if (!curve.empty() && point.beat < curve.back().beat)
-                reader.fail(pointPath, "拍が前の点より戻っています");
-            curve.push_back(point);
-        }
+        track.controls[std::stoi(key)] = readCurve(reader, points, controlPath, 0, 127);
     }
 }
 
@@ -143,7 +153,7 @@ void checkOverlaps(Reader& reader, const Track& track, const std::string& path) 
 
 Track readTrack(Reader& reader, const Json& json, const std::string& path) {
     Track track;
-    if (!reader.object(json, path, {"name", "instrument", "gainDb", "pan", "reverb", "notes", "cc"}))
+    if (!reader.object(json, path, {"name", "instrument", "gainDb", "pan", "reverb", "notes", "cc", "bend"}))
         return track;
     track.name = reader.text(json, "name", path);
     // 出力ファイル名になるため
@@ -164,6 +174,8 @@ Track readTrack(Reader& reader, const Json& json, const std::string& path) {
     checkOverlaps(reader, track, path + ".notes");
     if (json.contains("cc"))
         readControls(reader, json["cc"], path + ".cc", track);
+    if (json.contains("bend"))
+        track.bend = readCurve(reader, json["bend"], path + ".bend", -bendRangeSemitones, bendRangeSemitones);
     return track;
 }
 
@@ -177,6 +189,24 @@ double interpolate(const std::vector<ControlPoint>& curve, double beat) {
         return curve.back().value;
     const auto& previous = *(next - 1);
     return std::lerp(previous.value, next->value, (beat - previous.beat) / (next->beat - previous.beat));
+}
+
+// 折れ線を細かい段に分け、値が変わるところだけを渡す
+template <typename Convert, typename Add>
+void sampleCurve(const std::vector<ControlPoint>& curve, double stepBeats, Convert convert, Add add) {
+    int previous = -1;
+    const auto sample = [&](double beat) {
+        const int value = convert(interpolate(curve, beat));
+        if (value != previous)
+            add(beat, value);
+        previous = value;
+    };
+    // 最初の点より前から鳴る音にも、最初の値を効かせる
+    sample(0);
+    const auto steps = static_cast<int>((curve.back().beat - curve.front().beat) / stepBeats);
+    for (int i = 0; i <= steps; ++i)
+        sample(curve.front().beat + i * stepBeats);
+    sample(curve.back().beat);
 }
 
 } // namespace
@@ -237,7 +267,7 @@ Score parseScore(std::string_view text) {
 }
 
 std::vector<MidiEvent> toMidiEvents(const Track& track, double tempo) {
-    // 同じ時刻では、前の音を止める → CC → 次の音の順に送る
+    // 同じ時刻では、前の音を止める → CC とピッチベンド → 次の音の順に送る
     enum Order { noteOff, control, noteOn };
     struct Pending {
         double beat;
@@ -252,20 +282,22 @@ std::vector<MidiEvent> toMidiEvents(const Track& track, double tempo) {
         pending.push_back({note.start + note.length, noteOff, {0x80, byte(note.pitch), 0}});
     }
     for (const auto& [number, curve] : track.controls) {
-        int previous = -1;
-        const auto add = [&](double beat) {
-            const int value = static_cast<int>(std::lround(interpolate(curve, beat)));
-            if (value != previous)
-                pending.push_back({beat, control, {0xB0, byte(number), byte(value)}});
-            previous = value;
-        };
-        // 最初の点より前から鳴る音にも、最初の値を効かせる
-        add(0);
-        const auto steps = static_cast<int>((curve.back().beat - curve.front().beat) / controlStepBeats);
-        for (int i = 0; i <= steps; ++i)
-            add(curve.front().beat + i * controlStepBeats);
-        add(curve.back().beat);
+        sampleCurve(
+            curve, controlStepBeats, [](double value) { return static_cast<int>(std::lround(value)); },
+            [&, id = byte(number)](double beat, int value) {
+                pending.push_back({beat, control, {0xB0, id, byte(value)}});
+            });
     }
+    if (!track.bend.empty())
+        sampleCurve(
+            track.bend, bendStepBeats,
+            [](double semitones) {
+                return std::min(16383,
+                                static_cast<int>(std::lround(8192 + semitones / bendRangeSemitones * 8192)));
+            },
+            [&](double beat, int value) {
+                pending.push_back({beat, control, {0xE0, byte(value & 0x7F), byte(value >> 7)}});
+            });
     std::stable_sort(pending.begin(), pending.end(), [](const Pending& a, const Pending& b) {
         return std::tie(a.beat, a.order) < std::tie(b.beat, b.order);
     });

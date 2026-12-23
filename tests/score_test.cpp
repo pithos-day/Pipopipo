@@ -99,3 +99,26 @@ TEST_CASE("CC を点の間で補間し、端の値を保つ") {
         if (std::abs(event.seconds - 3) < 1e-9)
             CHECK(event.data[2] == 50);
 }
+
+TEST_CASE("ピッチベンドを 14 ビットの値にして滑らかに送る") {
+    const auto score = parseScore(R"({"tempo": 60, "tracks": [{"name": "a", "instrument": "x",
+        "notes": [[0, 4, 60, 100]], "bend": [[1, -2], [2, 0], [3, 2]]}]})");
+    std::vector<MidiEvent> bends;
+    for (const auto& event : toMidiEvents(score.tracks[0], 60))
+        if (event.data[0] == 0xE0)
+            bends.push_back(event);
+    const auto valueOf = [](const MidiEvent& event) { return event.data[1] + event.data[2] * 128; };
+    REQUIRE(bends.size() > 300);
+    CHECK(bends.front().seconds == 0);
+    CHECK(valueOf(bends.front()) == 0);
+    CHECK(valueOf(bends.back()) == 16383);
+    for (std::size_t i = 1; i < bends.size(); ++i)
+        CHECK(valueOf(bends[i]) - valueOf(bends[i - 1]) <= 44);
+    for (const auto& event : bends)
+        if (std::abs(event.seconds - 2) < 1e-9)
+            CHECK(valueOf(event) == 8192);
+
+    CHECK_THAT(errorOf(R"({"tracks": [{"name": "a", "instrument": "x", "notes": [[0, 1, 60, 1]],
+        "bend": [[0, 3]]}]})"),
+               ContainsSubstring("tracks[0].bend[0][1]: 範囲外"));
+}

@@ -19,7 +19,7 @@ struct Note {
 
 struct ControlPoint {
     double beat = 0;
-    double value = 0; // 0-127
+    double value = 0;
 };
 
 struct Track {
@@ -29,7 +29,8 @@ struct Track {
     double pan = 0;    // -1 (左) から 1 (右)
     double reverb = 0; // リバーブに送る量。0 (なし) から 1
     std::vector<Note> notes;
-    std::map<int, std::vector<ControlPoint>> controls; // CC 番号ごとの折れ線
+    std::map<int, std::vector<ControlPoint>> controls; // CC 番号ごとの折れ線。値は 0-127
+    std::vector<ControlPoint> bend;                    // ピッチベンドの折れ線。値は半音
 };
 
 struct Score {
