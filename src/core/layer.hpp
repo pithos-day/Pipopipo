@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <map>
 #include <optional>
 #include <string>
@@ -8,6 +9,9 @@
 #include "core/score.hpp"
 
 namespace pipopipo {
+
+// 1 つの楽器の中で、別々にベンドする音を同時に鳴らせる数
+inline constexpr std::size_t maxBendLayers = 4;
 
 // 1 つの声部を、裏で分けて鳴らすときの 1 つぶん。音源 1 つに対応する
 struct Layer {

@@ -8,7 +8,6 @@
 namespace pipopipo {
 namespace {
 
-constexpr std::size_t maxBendLayers = 4;
 // 登録してある弦・管・撥弦の音源では、止めてから 0.3 秒で 60 dB 以上下がった
 constexpr double releaseSeconds = 0.5;
 

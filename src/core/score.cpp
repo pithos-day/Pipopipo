@@ -7,6 +7,7 @@
 #include <initializer_list>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <tuple>
 
 #include <nlohmann/json.hpp>
@@ -74,6 +75,13 @@ private:
 
 std::string at(const std::string& path, std::size_t index) {
     return path + "[" + std::to_string(index) + "]";
+}
+
+// 定数を文に入れるときの、短い書き方。10.0 は "10" になる
+std::string shortNumber(double value) {
+    std::ostringstream text;
+    text << value;
+    return text.str();
 }
 
 constexpr double maxBeats = 100000;
@@ -188,7 +196,7 @@ TempoMap readTempo(Reader& reader, const Json& json) {
             reader.fail("sync",
                         describe(section) + "。伸縮した後のテンポが範囲外です: " +
                             Json(section.slowest < minTempo ? section.slowest : section.fastest).dump() +
-                            " (10 から 400)");
+                            " (" + shortNumber(minTempo) + " から " + shortNumber(maxTempo) + ")");
     return map;
 }
 
@@ -240,7 +248,8 @@ void checkBends(Reader& reader, const Track& track, const std::string& path) {
         for (const auto& point : totalBend(track, note, note.start + note.length))
             if (std::abs(point.value) > bendRangeSemitones + 1e-9) {
                 reader.fail(at(path, i), "トラックと音のベンドの合計が " + Json(point.beat).dump() +
-                                             " 拍目で ±2 半音を超えています: " + Json(point.value).dump());
+                                             " 拍目で ±" + shortNumber(bendRangeSemitones) +
+                                             " 半音を超えています: " + Json(point.value).dump());
                 break;
             }
     }
@@ -293,7 +302,7 @@ std::optional<Ending> readEnding(Reader& reader, const Json& json, const std::st
         reader.fail(path + ".mode", "natural、loop、cut のどれかで指定してください: " + mode);
     if (!json.contains("seconds"))
         reader.fail(path + ".seconds", "曲の長さ (秒) が必要です");
-    ending.seconds = reader.number(json, "seconds", path, 1, 1, 7200);
+    ending.seconds = reader.number(json, "seconds", path, 1, 1, maxSeconds);
     if (ending.mode == Ending::Mode::loop && json.contains("fadeSeconds"))
         reader.fail(path + ".fadeSeconds", "loop では使えません");
     ending.fadeSeconds = reader.number(json, "fadeSeconds", path, 0.5, 0, 60);
@@ -411,8 +420,9 @@ Score parseScore(std::string_view text) {
     for (std::size_t i = 0; i < score.tracks.size(); ++i)
         if (const auto beat = findCrowdedBend(score.tracks[i], score.tempo))
             reader.fail(at("tracks", i) + ".notes",
-                        Json(*beat).dump() + " 拍目で、別々にベンドする音が多すぎます。同じ奏法で同時に"
-                                             "鳴らせるのは 4 つまでです");
+                        Json(*beat).dump() +
+                            " 拍目で、別々にベンドする音が多すぎます。同じ奏法で同時に鳴らせるのは " +
+                            std::to_string(maxBendLayers) + " つまでです");
     reader.throwIfFailed();
     return score;
 }
@@ -441,8 +451,8 @@ std::vector<std::string> warningsFor(const Score& score) {
     std::vector<std::string> warnings;
     for (const auto& section : score.tempo.sections())
         if (std::abs(section.stretch - 1) > maxQuietStretch + 1e-9)
-            warnings.push_back("sync: " + describe(section) +
-                               "。10% を超えて伸縮しています。拍の数え間違いがないか確認してください");
+            warnings.push_back("sync: " + describe(section) + "。" + shortNumber(maxQuietStretch * 100) +
+                               "% を超えて伸縮しています。拍の数え間違いがないか確認してください");
     if (score.end && score.end->mode == Ending::Mode::natural) {
         const double end = durationSeconds(score);
         for (const auto& track : score.tracks) {
