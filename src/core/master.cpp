@@ -15,6 +15,11 @@ constexpr double curveWindowSeconds = 3;
 constexpr double curveHopSeconds = 0.1;
 // いちばん大きいところよりこれだけ小さいところは、間や余韻とみなして幅に数えない
 constexpr double activeDepthDb = 26;
+constexpr double loudestPercent = 95; // いちばん大きいところとみなす位置
+// 強弱の幅を測る端。わずかな区間に左右されないよう、最大と最小の代わりに使う。
+// 上の 2 つとともに、譜面を作る側のスクリプトで使っていた値を引き継いだ
+constexpr double rangeTopPercent = 97;
+constexpr double rangeBottomPercent = 4;
 constexpr double lookaheadSeconds = 0.004;
 constexpr double holdSeconds = 0.09;
 constexpr int maxLoudnessPasses = 8;
@@ -43,14 +48,14 @@ std::size_t wrapIndex(std::ptrdiff_t index, std::size_t size, bool loops) {
 class ActiveRange {
 public:
     explicit ActiveRange(const std::vector<double>& curve)
-        : threshold(percentile(curve, 95) - activeDepthDb), original(curve) {}
+        : threshold(percentile(curve, loudestPercent) - activeDepthDb), original(curve) {}
 
     // 曲線を縮めた後の幅。どこを数えるかは、縮める前の音量で決める
     double of(const std::vector<double>& curve) const {
         const auto values = pick(curve);
-        return percentile(values, 97) - percentile(values, 4);
+        return percentile(values, rangeTopPercent) - percentile(values, rangeBottomPercent);
     }
-    double quietest() const { return percentile(pick(original), 4); }
+    double quietest() const { return percentile(pick(original), rangeBottomPercent); }
     bool isActive(std::size_t index) const { return original[index] > threshold; }
 
 private:

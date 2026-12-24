@@ -26,8 +26,10 @@ constexpr float audibleAmplitude = 1e-4f;
 constexpr double missingFundamentalRatio = 0.02;
 // 譜面の音の倍音の間に、最も強い倍音のこの割合を超える音があれば、1 オクターブ下で鳴っている疑いがある
 constexpr double betweenHarmonicsRatio = 0.3;
+// 波形の折れ曲がりが、周り 50 ms の実効値の何倍を超えたらプチノイズの候補とするか。
+// 譜面を作る側の check.py で使っていた値を引き継いだ
 constexpr double clickRatio = 25;
-constexpr std::size_t clickWindow = 2400;
+constexpr std::size_t clickWindowSamples = 2400;
 
 // 端数は切り捨てる。負の秒は 0 とみなす
 std::size_t floorToSamples(double seconds) {
@@ -235,9 +237,9 @@ std::vector<double> findClicks(const StereoSignal& signal) {
         total[i + 1] = total[i] + curvatureAt(i) * curvatureAt(i);
     std::set<long> tenths;
     for (std::size_t i = 0; i < count; ++i) {
-        const auto from = i > clickWindow / 2 ? i - clickWindow / 2 : 0;
-        const auto to = std::min(count, i + clickWindow / 2);
-        const double around = std::sqrt((total[to] - total[from]) / clickWindow) + 1e-5;
+        const auto from = i > clickWindowSamples / 2 ? i - clickWindowSamples / 2 : 0;
+        const auto to = std::min(count, i + clickWindowSamples / 2);
+        const double around = std::sqrt((total[to] - total[from]) / clickWindowSamples) + 1e-5;
         if (std::abs(curvatureAt(i)) > clickRatio * around)
             tenths.insert(std::lround(static_cast<double>(i) / sampleRate * 10));
     }
