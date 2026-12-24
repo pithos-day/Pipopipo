@@ -75,6 +75,7 @@ if(BUILD_TESTING)
   add_executable(unit_tests
     tests/analysis_test.cpp
     tests/audio_file_test.cpp
+    tests/checker_test.cpp
     tests/ending_test.cpp
     tests/instrument_test.cpp
     tests/layer_test.cpp

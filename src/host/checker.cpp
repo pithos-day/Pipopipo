@@ -50,8 +50,8 @@ std::vector<Section> makeSections(std::vector<double> starts, double length) {
         starts.insert(starts.begin(), 0);
     const bool ascending =
         std::adjacent_find(starts.begin(), starts.end(), std::greater_equal<>()) == starts.end();
-    if (!ascending || starts.back() >= length)
-        throw std::runtime_error("--at は、曲の長さより短い秒を、小さい順に並べてください");
+    if (!ascending || starts.front() < 0 || starts.back() >= length)
+        throw std::runtime_error("--at は、0 以上で曲の長さより短い秒を、小さい順に並べてください");
     std::vector<Section> sections;
     for (std::size_t i = 0; i < starts.size(); ++i)
         sections.push_back({starts[i], i + 1 < starts.size() ? starts[i + 1] : length});
