@@ -6,12 +6,26 @@
 #include <complex>
 #include <numbers>
 #include <set>
+#include <span>
 #include <tuple>
 
 namespace pipopipo {
 namespace {
 
 constexpr std::size_t spectrumSize = 1 << 17;
+// 1 音だけが鳴っているかどうかを、譜面の時刻で見分けるときの幅
+constexpr double simultaneousSeconds = 0.03;
+constexpr double allowedOverlapSeconds = 0.05;
+// 鳴り始めの雑音を避けて測る
+constexpr double attackSeconds = 0.06;
+constexpr double minMeasuredSeconds = 0.08;
+constexpr double maxMeasuredSeconds = 0.25;
+constexpr std::size_t minMeasuredSamples = 3000;
+constexpr float audibleAmplitude = 1e-4f;
+// 基音が 2 倍音のこの割合より弱ければ、1 オクターブ上で鳴っている疑いがある
+constexpr double missingFundamentalRatio = 0.02;
+// 譜面の音の倍音の間に、最も強い倍音のこの割合を超える音があれば、1 オクターブ下で鳴っている疑いがある
+constexpr double betweenHarmonicsRatio = 0.3;
 constexpr double clickRatio = 25;
 constexpr std::size_t clickWindow = 2400;
 
@@ -74,10 +88,10 @@ void transform(std::vector<Complex>& values) {
 
 class Spectrum {
 public:
-    Spectrum(const float* samples, std::size_t count)
-        : values(spectrumSize), window(static_cast<double>(count)) {
-        for (std::size_t i = 0; i < count; ++i) {
-            const double phase = static_cast<double>(i) / static_cast<double>(count - 1);
+    explicit Spectrum(std::span<const float> samples)
+        : values(spectrumSize), window(static_cast<double>(samples.size())) {
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+            const double phase = static_cast<double>(i) / static_cast<double>(samples.size() - 1);
             const double weight = 0.5 - 0.5 * std::cos(2 * std::numbers::pi * phase);
             values[i] = samples[i] * static_cast<float>(weight);
         }
@@ -125,9 +139,36 @@ bool soundsAlone(const std::vector<PlayedNote>& notes, std::size_t index) {
     const auto from = index >= 3 ? index - 3 : 0;
     const auto to = std::min(notes.size(), index + 4);
     for (auto i = from; i < to; ++i)
-        if (i != index && std::abs(notes[i].start - note.start) < 0.03)
+        if (i != index && std::abs(notes[i].start - note.start) < simultaneousSeconds)
             return false;
-    return index == 0 || notes[index - 1].end <= note.start + 0.05;
+    return index == 0 || notes[index - 1].end <= note.start + allowedOverlapSeconds;
+}
+
+// 音程を測る範囲。短すぎるか、ほぼ無音なら空
+std::span<const float> measurableRange(const std::vector<float>& mono, const PlayedNote& note) {
+    const auto start = floorToSamples(note.start + attackSeconds);
+    if (start >= mono.size())
+        return {};
+    const double seconds =
+        std::clamp(note.end - note.start - attackSeconds, minMeasuredSeconds, maxMeasuredSeconds);
+    const auto range = std::span(mono).subspan(start, std::min(floorToSamples(seconds), mono.size() - start));
+    const bool audible = std::any_of(range.begin(), range.end(),
+                                     [](float value) { return std::abs(value) >= audibleAmplitude; });
+    return range.size() >= minMeasuredSamples && audible ? range : std::span<const float>{};
+}
+
+// 譜面の音が、1 オクターブ上で鳴っている疑いがあるか
+bool suggestsOctaveAbove(const Spectrum& spectrum, int written) {
+    return spectrum.at(written, 1) < spectrum.at(written, 2) * missingFundamentalRatio;
+}
+
+// 1 オクターブ下の音なら、譜面の音の 0.5 倍と 1.5 倍にも、はっきりした倍音がある。
+// 低い弦は基音が弱いので、基音ではなく、いちばん強い倍音と比べる
+bool suggestsOctaveBelow(const Spectrum& spectrum, int written) {
+    const double strongest =
+        std::max({spectrum.at(written, 1), spectrum.at(written, 2), spectrum.at(written, 3)});
+    const double between = std::min(spectrum.at(written, 0.5), spectrum.at(written, 1.5));
+    return spectrum.separatesOctaveBelow(written) && between > strongest * betweenHarmonicsRatio;
 }
 
 } // namespace
@@ -165,29 +206,16 @@ PitchCheck checkPitches(const StereoSignal& signal, const std::vector<PlayedNote
         const auto& note = notes[i];
         if (!soundsAlone(notes, i))
             continue;
-        // 鳴り始めの雑音を避けて測る
-        const auto start = floorToSamples(note.start + 0.06);
-        const double seconds = std::clamp(note.end - note.start - 0.06, 0.08, 0.25);
-        if (start >= mono.size())
+        const auto range = measurableRange(mono, note);
+        if (range.empty())
             continue;
-        const auto count = std::min(floorToSamples(seconds), mono.size() - start);
-        const float* samples = mono.data() + start;
-        if (count < 3000 ||
-            std::none_of(samples, samples + count, [](float value) { return std::abs(value) >= 1e-4f; }))
-            continue;
-        const Spectrum spectrum(samples, count);
+        const Spectrum spectrum(range);
         ++result.tested;
         if (const int heard = strongestNear(spectrum, note.pitch); heard != note.pitch)
             result.mismatches.push_back({note.start, note.pitch, heard});
-        const double fundamental = spectrum.at(note.pitch, 1);
-        const double second = spectrum.at(note.pitch, 2);
-        if (fundamental < second * 0.02)
+        if (suggestsOctaveAbove(spectrum, note.pitch))
             ++result.octaveAbove;
-        // 1 オクターブ下の音なら、譜面の音の 0.5 倍と 1.5 倍にも、はっきりした倍音がある。
-        // 低い弦は基音が弱いので、基音ではなく、いちばん強い倍音と比べる
-        const double strongest = std::max({fundamental, second, spectrum.at(note.pitch, 3)});
-        const double between = std::min(spectrum.at(note.pitch, 0.5), spectrum.at(note.pitch, 1.5));
-        if (spectrum.separatesOctaveBelow(note.pitch) && between > strongest * 0.3)
+        if (suggestsOctaveBelow(spectrum, note.pitch))
             ++result.octaveBelow;
     }
     return result;
