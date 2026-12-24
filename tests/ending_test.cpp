@@ -10,25 +10,24 @@
 #include "core/layer.hpp"
 #include "core/midi.hpp"
 #include "core/reverb.hpp"
+#include "score_error.hpp"
 
 using namespace pipopipo;
 using Catch::Matchers::ContainsSubstring;
 using Catch::Matchers::WithinAbs;
 
 namespace {
+std::string jsonWith(const std::string& end) {
+    return R"({"tempo": 60, "tailSeconds": 1, "reverbSeconds": 1, )" + end +
+           R"("tracks": [{"name": "a", "instrument": "x", "notes": [[0, 1, 60, 100], [3, 3, 62, 100]]}]})";
+}
+
 Score scoreWith(const std::string& end) {
-    return parseScore(
-        R"({"tempo": 60, "tailSeconds": 1, "reverbSeconds": 1, )" + end +
-        R"("tracks": [{"name": "a", "instrument": "x", "notes": [[0, 1, 60, 100], [3, 3, 62, 100]]}]})");
+    return parseScore(jsonWith(end));
 }
 
 std::string errorOf(const std::string& end) {
-    try {
-        scoreWith(end);
-    } catch (const ScoreError& error) {
-        return error.what();
-    }
-    return {};
+    return scoreErrorOf(jsonWith(end));
 }
 
 StereoSignal ones(std::size_t samples) {

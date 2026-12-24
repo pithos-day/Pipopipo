@@ -9,6 +9,7 @@
 #include "core/filter.hpp"
 #include "core/loudness.hpp"
 #include "core/master.hpp"
+#include "score_error.hpp"
 
 using namespace pipopipo;
 using Catch::Matchers::ContainsSubstring;
@@ -166,13 +167,8 @@ TEST_CASE("仕上げの設定を読む") {
     CHECK((score.master->flac && score.master->mp3));
     REQUIRE(warningsFor(score).size() == 1);
     CHECK_THAT(warningsFor(score)[0], ContainsSubstring("継ぎ目が空きます"));
-    try {
-        parseScore(R"({"master": {"eq": [{"hz": 5}], "formats": ["wav"], "loud": 1}, )" + tracks);
-        FAIL();
-    } catch (const ScoreError& error) {
-        CHECK_THAT(error.what(), ContainsSubstring("master: 知らないキーです: loud") &&
-                                     ContainsSubstring("master.eq[0].gainDb: 数値が必要") &&
-                                     ContainsSubstring("master.eq[0].hz: 範囲外") &&
-                                     ContainsSubstring("master.formats:"));
-    }
+    CHECK_THAT(scoreErrorOf(R"({"master": {"eq": [{"hz": 5}], "formats": ["wav"], "loud": 1}, )" + tracks),
+               ContainsSubstring("master: 知らないキーです: loud") &&
+                   ContainsSubstring("master.eq[0].gainDb: 数値が必要") &&
+                   ContainsSubstring("master.eq[0].hz: 範囲外") && ContainsSubstring("master.formats:"));
 }

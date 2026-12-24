@@ -7,24 +7,24 @@
 #include "core/layer.hpp"
 #include "core/midi.hpp"
 #include "core/score.hpp"
+#include "score_error.hpp"
 
 using namespace pipopipo;
 using Catch::Matchers::ContainsSubstring;
 using Catch::Matchers::WithinAbs;
 
 namespace {
+std::string jsonWith(const std::string& tempo) {
+    return "{" + tempo + R"("tracks": [{"name": "a", "instrument": "x", "notes": [[8, 4, 60, 100]],
+        "cc": {"11": [[8, 100]]}, "bend": [[8, 1], [12, 0]]}]})";
+}
+
 Score scoreWith(const std::string& tempo) {
-    return parseScore("{" + tempo + R"("tracks": [{"name": "a", "instrument": "x", "notes": [[8, 4, 60, 100]],
-        "cc": {"11": [[8, 100]]}, "bend": [[8, 1], [12, 0]]}]})");
+    return parseScore(jsonWith(tempo));
 }
 
 std::string errorOf(const std::string& tempo) {
-    try {
-        scoreWith(tempo);
-    } catch (const ScoreError& error) {
-        return error.what();
-    }
-    return {};
+    return scoreErrorOf(jsonWith(tempo));
 }
 } // namespace
 

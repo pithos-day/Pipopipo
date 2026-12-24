@@ -6,25 +6,24 @@
 
 #include "core/layer.hpp"
 #include "core/midi.hpp"
+#include "score_error.hpp"
 
 using namespace pipopipo;
 using Catch::Matchers::ContainsSubstring;
 using Catch::Matchers::WithinAbs;
 
 namespace {
+std::string jsonWith(const std::string& track) {
+    return R"({"tempo": 60, "tracks": [{"name": "a", "instrument": "on", "articulations": {"leg": "leg"}, )" +
+           track + "}]}";
+}
+
 Score scoreWith(const std::string& track) {
-    return parseScore(
-        R"({"tempo": 60, "tracks": [{"name": "a", "instrument": "on", "articulations": {"leg": "leg"}, )" +
-        track + "}]}");
+    return parseScore(jsonWith(track));
 }
 
 std::string errorOf(const std::string& track) {
-    try {
-        scoreWith(track);
-    } catch (const ScoreError& error) {
-        return error.what();
-    }
-    return {};
+    return scoreErrorOf(jsonWith(track));
 }
 
 std::vector<Layer> layersOf(const std::string& track) {

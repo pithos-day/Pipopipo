@@ -5,21 +5,11 @@
 #include "core/layer.hpp"
 #include "core/midi.hpp"
 #include "core/score.hpp"
+#include "score_error.hpp"
 
 using namespace pipopipo;
 using Catch::Matchers::ContainsSubstring;
 using Catch::Matchers::WithinAbs;
-
-namespace {
-std::string errorOf(std::string_view json) {
-    try {
-        parseScore(json);
-    } catch (const ScoreError& error) {
-        return error.what();
-    }
-    return {};
-}
-} // namespace
 
 TEST_CASE("音名を MIDI ノート番号にする") {
     CHECK(parsePitch("C4") == 60);
@@ -52,7 +42,7 @@ TEST_CASE("譜面を読み込む") {
 }
 
 TEST_CASE("譜面の間違いを場所付きですべて報告する") {
-    const auto error = errorOf(R"({"tempo": 1000, "tracks": [
+    const auto error = scoreErrorOf(R"({"tempo": 1000, "tracks": [
         {"name": "a", "instrument": "x", "volume": 1, "notes": [[0, 1, "H4", 100], [0, 1, 60], [0, 1, 60, 200]]},
         {"name": "a", "notes": [[0, 2, 60, 100], [1, 1, 60, 100]], "cc": {"mod": [[0, 1]], "1": [[2, 0], [1, 0]]}}]})");
     CHECK_THAT(error, ContainsSubstring("score.tempo: 範囲外"));
@@ -68,9 +58,9 @@ TEST_CASE("譜面の間違いを場所付きですべて報告する") {
 }
 
 TEST_CASE("JSON でない入力と、ファイル名に使えないトラック名を拒む") {
-    CHECK_THAT(errorOf("{"), ContainsSubstring("JSON として読めません"));
-    CHECK_THAT(errorOf("[]"), ContainsSubstring("オブジェクトではありません"));
-    CHECK_THAT(errorOf(R"({"tracks": [{"name": "../a", "instrument": "x", "notes": [[0, 1, 60, 1]]}]})"),
+    CHECK_THAT(scoreErrorOf("{"), ContainsSubstring("JSON として読めません"));
+    CHECK_THAT(scoreErrorOf("[]"), ContainsSubstring("オブジェクトではありません"));
+    CHECK_THAT(scoreErrorOf(R"({"tracks": [{"name": "../a", "instrument": "x", "notes": [[0, 1, 60, 1]]}]})"),
                ContainsSubstring("ファイル名に使えない"));
 }
 
@@ -122,7 +112,7 @@ TEST_CASE("ピッチベンドを 14 ビットの値にして滑らかに送る")
         if (std::abs(event.seconds - 2) < 1e-9)
             CHECK(valueOf(event) == 8192);
 
-    CHECK_THAT(errorOf(R"({"tracks": [{"name": "a", "instrument": "x", "notes": [[0, 1, 60, 1]],
+    CHECK_THAT(scoreErrorOf(R"({"tracks": [{"name": "a", "instrument": "x", "notes": [[0, 1, 60, 1]],
         "bend": [[0, 3]]}]})"),
                ContainsSubstring("tracks[0].bend[0][1]: 範囲外"));
 }
