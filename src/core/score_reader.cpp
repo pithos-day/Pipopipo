@@ -285,6 +285,32 @@ Track readTrack(Reader& reader, const Json& json, const std::string& path) {
     return track;
 }
 
+std::vector<Track> readTracks(Reader& reader, const Json& json) {
+    std::vector<Track> tracks;
+    if (!json.contains("tracks") || !json["tracks"].is_array() || json["tracks"].empty()) {
+        reader.fail("tracks", "1 つ以上のトラックが必要です");
+        return tracks;
+    }
+    std::set<std::string> names;
+    for (std::size_t i = 0; i < json["tracks"].size(); ++i) {
+        const auto path = at("tracks", i);
+        tracks.push_back(readTrack(reader, json["tracks"][i], path));
+        const auto& name = tracks.back().name;
+        if (!name.empty() && !names.insert(name).second)
+            reader.fail(path + ".name", "トラック名が重複しています: " + name);
+    }
+    return tracks;
+}
+
+void checkCrowdedBends(Reader& reader, const Score& score) {
+    for (std::size_t i = 0; i < score.tracks.size(); ++i)
+        if (const auto beat = findCrowdedBend(score.tracks[i], score.tempo))
+            reader.fail(at("tracks", i) + ".notes",
+                        Json(*beat).dump() +
+                            " 拍目で、別々にベンドする音が多すぎます。同じ奏法で同時に鳴らせるのは " +
+                            std::to_string(maxBendLayers) + " つまでです");
+}
+
 std::optional<Ending> readEnding(Reader& reader, const Json& json, const std::string& path,
                                  double tailSeconds) {
     if (!reader.object(json, path, {"mode", "seconds", "fadeSeconds"}))
@@ -378,26 +404,11 @@ Score parseScore(std::string_view text) {
             score.end = readEnding(reader, json["end"], "end", score.tailSeconds);
         if (json.contains("master"))
             score.master = readMaster(reader, json["master"], "master");
-        if (!json.contains("tracks") || !json["tracks"].is_array() || json["tracks"].empty()) {
-            reader.fail("tracks", "1 つ以上のトラックが必要です");
-        } else {
-            std::set<std::string> names;
-            for (std::size_t i = 0; i < json["tracks"].size(); ++i) {
-                const auto path = at("tracks", i);
-                score.tracks.push_back(readTrack(reader, json["tracks"][i], path));
-                const auto& name = score.tracks.back().name;
-                if (!name.empty() && !names.insert(name).second)
-                    reader.fail(path + ".name", "トラック名が重複しています: " + name);
-            }
-        }
+        score.tracks = readTracks(reader, json);
     }
     reader.throwIfFailed();
-    for (std::size_t i = 0; i < score.tracks.size(); ++i)
-        if (const auto beat = findCrowdedBend(score.tracks[i], score.tempo))
-            reader.fail(at("tracks", i) + ".notes",
-                        Json(*beat).dump() +
-                            " 拍目で、別々にベンドする音が多すぎます。同じ奏法で同時に鳴らせるのは " +
-                            std::to_string(maxBendLayers) + " つまでです");
+    // テンポや奏法が間違っていると音を分けられないので、ほかの間違いがないときだけ確かめる
+    checkCrowdedBends(reader, score);
     reader.throwIfFailed();
     return score;
 }
