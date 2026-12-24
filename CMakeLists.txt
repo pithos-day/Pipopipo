@@ -18,9 +18,21 @@ add_library(pipopipo_warnings INTERFACE)
 target_compile_options(pipopipo_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow)
 
 # JUCE に依存しない部分。単体テストの対象
-add_library(pipopipo_core STATIC src/core/analysis.cpp src/core/curve.cpp src/core/ending.cpp src/core/filter.cpp src/core/instrument.cpp src/core/layer.cpp src/core/loudness.cpp src/core/master.cpp src/core/midi.cpp src/core/reverb.cpp src/core/score.cpp
-                                  src/core/sfizz_preset.cpp src/core/signal.cpp
-                                  src/core/tempo.cpp)
+add_library(pipopipo_core STATIC
+  src/core/analysis.cpp
+  src/core/curve.cpp
+  src/core/ending.cpp
+  src/core/filter.cpp
+  src/core/instrument.cpp
+  src/core/layer.cpp
+  src/core/loudness.cpp
+  src/core/master.cpp
+  src/core/midi.cpp
+  src/core/reverb.cpp
+  src/core/score.cpp
+  src/core/sfizz_preset.cpp
+  src/core/signal.cpp
+  src/core/tempo.cpp)
 target_include_directories(pipopipo_core PUBLIC src)
 target_link_libraries(pipopipo_core PRIVATE pipopipo_warnings nlohmann_json::nlohmann_json)
 
@@ -41,9 +53,15 @@ target_compile_definitions(
 target_include_directories(pipopipo_juce SYSTEM
                            INTERFACE $<TARGET_PROPERTY:pipopipo_juce,INCLUDE_DIRECTORIES>)
 
-add_library(pipopipo_host STATIC src/host/audio_file.cpp src/host/checker.cpp src/host/editor.cpp src/host/environment.cpp
-                                  src/host/plugin_host.cpp src/host/renderer.cpp
-                                  src/host/worker_pool.cpp src/host/x11_window.cpp)
+add_library(pipopipo_host STATIC
+  src/host/audio_file.cpp
+  src/host/checker.cpp
+  src/host/editor.cpp
+  src/host/environment.cpp
+  src/host/plugin_host.cpp
+  src/host/renderer.cpp
+  src/host/worker_pool.cpp
+  src/host/x11_window.cpp)
 target_link_libraries(pipopipo_host PRIVATE pipopipo_warnings X11::X11 PUBLIC pipopipo_core pipopipo_juce)
 
 add_executable(pipopipo src/main.cpp)
@@ -51,8 +69,17 @@ target_compile_definitions(pipopipo PRIVATE PIPOPIPO_VERSION="${PROJECT_VERSION}
 target_link_libraries(pipopipo PRIVATE pipopipo_warnings pipopipo_host CLI11::CLI11)
 
 if(BUILD_TESTING)
-  add_executable(unit_tests tests/analysis_test.cpp tests/audio_file_test.cpp tests/ending_test.cpp tests/instrument_test.cpp tests/layer_test.cpp tests/master_test.cpp tests/reverb_test.cpp
-                            tests/score_test.cpp tests/tempo_test.cpp tests/worker_pool_test.cpp)
+  add_executable(unit_tests
+    tests/analysis_test.cpp
+    tests/audio_file_test.cpp
+    tests/ending_test.cpp
+    tests/instrument_test.cpp
+    tests/layer_test.cpp
+    tests/master_test.cpp
+    tests/reverb_test.cpp
+    tests/score_test.cpp
+    tests/tempo_test.cpp
+    tests/worker_pool_test.cpp)
   target_link_libraries(unit_tests PRIVATE pipopipo_warnings pipopipo_host Catch2::Catch2WithMain)
   include(Catch)
   catch_discover_tests(unit_tests)
