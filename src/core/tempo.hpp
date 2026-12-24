@@ -6,6 +6,8 @@
 
 namespace pipopipo {
 
+inline constexpr double defaultTempo = 120;
+
 // この拍を、この秒に合わせる
 struct SyncPoint {
     double beat = 0;
@@ -26,7 +28,7 @@ struct TempoSection {
 // 最後の sync より後は伸縮しない
 class TempoMap {
 public:
-    TempoMap(double beatsPerMinute = 120);
+    TempoMap(double beatsPerMinute = defaultTempo);
     // tempo の値は 1 分あたりの拍数。sync は拍 0 = 0 秒を除き、拍も秒も増える順に並べる
     TempoMap(Curve tempo, const std::vector<SyncPoint>& sync);
 

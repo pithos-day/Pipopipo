@@ -181,11 +181,11 @@ std::vector<SyncPoint> readSync(Reader& reader, const Json& json) {
 }
 
 TempoMap readTempo(Reader& reader, const Json& json) {
-    Curve tempo{{0, 120}};
+    Curve tempo{{0, defaultTempo}};
     if (json.contains("tempo") && json["tempo"].is_array())
         tempo = readCurve(reader, json["tempo"], "score.tempo", minTempo, maxTempo);
     else
-        tempo[0].value = reader.number(json, "tempo", "score", 120, minTempo, maxTempo);
+        tempo[0].value = reader.number(json, "tempo", "score", defaultTempo, minTempo, maxTempo);
     const auto sync = json.contains("sync") ? readSync(reader, json["sync"]) : std::vector<SyncPoint>{};
     // 値が間違っていると、秒に直す計算ができない
     if (reader.failed())
@@ -269,9 +269,9 @@ Track readTrack(Reader& reader, const Json& json, const std::string& path) {
     track.instrument = reader.text(json, "instrument", path);
     if (json.contains("articulations"))
         readArticulations(reader, json["articulations"], path + ".articulations", track);
-    track.gainDb = reader.number(json, "gainDb", path, 0, -60, 24);
-    track.pan = reader.number(json, "pan", path, 0, -1, 1);
-    track.reverb = reader.number(json, "reverb", path, 0, 0, 1);
+    track.gainDb = reader.number(json, "gainDb", path, track.gainDb, -60, 24);
+    track.pan = reader.number(json, "pan", path, track.pan, -1, 1);
+    track.reverb = reader.number(json, "reverb", path, track.reverb, 0, 1);
     if (!json.contains("notes") || !json["notes"].is_array() || json["notes"].empty()) {
         reader.fail(path + ".notes", "1 つ以上の音が必要です");
         return track;
@@ -305,7 +305,7 @@ std::optional<Ending> readEnding(Reader& reader, const Json& json, const std::st
     ending.seconds = reader.number(json, "seconds", path, 1, 1, maxSeconds);
     if (ending.mode == Ending::Mode::loop && json.contains("fadeSeconds"))
         reader.fail(path + ".fadeSeconds", "loop では使えません");
-    ending.fadeSeconds = reader.number(json, "fadeSeconds", path, 0.5, 0, 60);
+    ending.fadeSeconds = reader.number(json, "fadeSeconds", path, ending.fadeSeconds, 0, 60);
     if (ending.fadeSeconds > ending.seconds + tailSeconds)
         reader.fail(path + ".fadeSeconds", "曲の長さを超えています");
     return ending;
@@ -324,9 +324,11 @@ std::vector<EqBand> readEq(Reader& reader, const Json& json, const std::string& 
         for (const auto* key : {"hz", "gainDb"})
             if (!json[i].contains(key))
                 reader.fail(bandPath + "." + key, "数値が必要です");
-        bands.push_back({reader.number(json[i], "hz", bandPath, 1000, 10, 20000),
-                         reader.number(json[i], "gainDb", bandPath, 0, -24, 24),
-                         reader.number(json[i], "q", bandPath, 1, 0.1, 20)});
+        EqBand band;
+        band.hz = reader.number(json[i], "hz", bandPath, band.hz, 10, 20000);
+        band.gainDb = reader.number(json[i], "gainDb", bandPath, band.gainDb, -24, 24);
+        band.q = reader.number(json[i], "q", bandPath, band.q, 0.1, 20);
+        bands.push_back(band);
     }
     return bands;
 }
@@ -397,8 +399,8 @@ Score parseScore(std::string_view text) {
     if (reader.object(json, "score",
                       {"tempo", "sync", "tailSeconds", "reverbSeconds", "end", "master", "tracks"})) {
         score.tempo = readTempo(reader, json);
-        score.tailSeconds = reader.number(json, "tailSeconds", "score", 3, 0, 60);
-        score.reverbSeconds = reader.number(json, "reverbSeconds", "score", 2, 0.1, 20);
+        score.tailSeconds = reader.number(json, "tailSeconds", "score", score.tailSeconds, 0, 60);
+        score.reverbSeconds = reader.number(json, "reverbSeconds", "score", score.reverbSeconds, 0.1, 20);
         if (json.contains("end"))
             score.end = readEnding(reader, json["end"], "end", score.tailSeconds);
         if (json.contains("master"))
