@@ -6,6 +6,7 @@
 #include <CLI/CLI.hpp>
 #include <juce_events/juce_events.h>
 
+#include "core/file.hpp"
 #include "core/instrument.hpp"
 #include "core/score.hpp"
 #include "core/sfizz_preset.hpp"

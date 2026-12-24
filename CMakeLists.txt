@@ -22,6 +22,7 @@ add_library(pipopipo_core STATIC
   src/core/analysis.cpp
   src/core/curve.cpp
   src/core/ending.cpp
+  src/core/file.cpp
   src/core/filter.cpp
   src/core/instrument.cpp
   src/core/layer.cpp

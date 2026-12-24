@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <stdexcept>
 
-#include "core/instrument.hpp"
+#include "core/file.hpp"
 #include "core/sfizz_preset.hpp"
 
 namespace pipopipo {
