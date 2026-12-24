@@ -139,9 +139,10 @@ std::vector<PlayedNote> playedNotes(const Score& score) {
             PlayedNote played{track.name, note.pitch, score.tempo.secondsAt(note.start),
                               score.tempo.secondsAt(note.start + note.length)};
             if (score.loops()) {
-                const double turns = std::floor(played.start / score.end->seconds) * score.end->seconds;
-                played.start -= turns;
-                played.end -= turns;
+                const double loopOffsetSeconds =
+                    std::floor(played.start / score.end->seconds) * score.end->seconds;
+                played.start -= loopOffsetSeconds;
+                played.end -= loopOffsetSeconds;
             } else if (score.end) {
                 const bool cuts = score.end->mode == Ending::Mode::cut;
                 if (played.start >= (cuts ? score.end->seconds : length))
