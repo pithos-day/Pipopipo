@@ -15,7 +15,8 @@ constexpr std::size_t spectrumSize = 1 << 17;
 constexpr double clickRatio = 25;
 constexpr std::size_t clickWindow = 2400;
 
-std::size_t toSamples(double seconds) {
+// 端数は切り捨てる。負の秒は 0 とみなす
+std::size_t floorToSamples(double seconds) {
     return static_cast<std::size_t>(std::max(0.0, seconds) * sampleRate);
 }
 
@@ -165,11 +166,11 @@ PitchCheck checkPitches(const StereoSignal& signal, const std::vector<PlayedNote
         if (!soundsAlone(notes, i))
             continue;
         // 鳴り始めの雑音を避けて測る
-        const auto start = toSamples(note.start + 0.06);
+        const auto start = floorToSamples(note.start + 0.06);
         const double seconds = std::clamp(note.end - note.start - 0.06, 0.08, 0.25);
         if (start >= mono.size())
             continue;
-        const auto count = std::min(toSamples(seconds), mono.size() - start);
+        const auto count = std::min(floorToSamples(seconds), mono.size() - start);
         const float* samples = mono.data() + start;
         if (count < 3000 ||
             std::none_of(samples, samples + count, [](float value) { return std::abs(value) >= 1e-4f; }))
@@ -247,10 +248,10 @@ Seam measureSeam(const StereoSignal& signal) {
                         static_cast<double>(mono[from % size]));
     };
     seam.step = move(size - 1);
-    const auto near = std::min(toSamples(0.05), size / 2);
+    const auto near = std::min(floorToSamples(0.05), size / 2);
     for (std::size_t i = 1; i < near; ++i)
         seam.largestNear = std::max({seam.largestNear, move(size - 1 - i), move(size - 1 + i)});
-    const auto half = std::min(toSamples(0.5), size);
+    const auto half = std::min(floorToSamples(0.5), size);
     seam.dbBefore = levelDb(mono.data() + size - half, half);
     seam.dbAfter = levelDb(mono.data(), half);
     return seam;
