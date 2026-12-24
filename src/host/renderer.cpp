@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <numeric>
 #include <stdexcept>
+#include <utility>
 
 #include "core/ending.hpp"
 #include "core/layer.hpp"
@@ -155,6 +156,45 @@ void renderTracks(const Score& score, const InstrumentStore& instruments, const 
     });
 }
 
+// 終わりのフェードをかける前の音
+struct Mixdown {
+    StereoSignal mix;
+    StereoSignal reverbSend; // 残響の元になる音
+};
+
+// 書き出したトラックを足す。end があれば、残響に送った後のトラックに終わり方を付けて書き直す
+Mixdown mixTracks(const Score& score, const std::filesystem::path& output) {
+    Mixdown result{StereoSignal(samplesToPlay(score)), StereoSignal(samplesToReverberate(score))};
+    fitLength(result.mix, score);
+    // 足す順で丸めが変わらないよう、終わった順ではなく譜面の順に足す
+    for (const auto& track : score.tracks) {
+        const auto path = wavPath(output, track.name);
+        auto signal = readAudio(path);
+        addTo(result.reverbSend, signal, static_cast<float>(track.reverb));
+        fitLength(signal, score);
+        addTo(result.mix, signal);
+        if (score.end) {
+            fadeEnding(signal, score);
+            writeWav(path, signal, SampleFormat::float32);
+        }
+    }
+    return result;
+}
+
+// 残響を作って mix に足し、残響だけの WAV も書き出す。使うトラックがなければ何もしない
+void addReverb(StereoSignal& mix, const StereoSignal& send, const Score& score,
+               const std::filesystem::path& output) {
+    if (std::none_of(score.tracks.begin(), score.tracks.end(),
+                     [](const Track& track) { return track.reverb > 0; }))
+        return;
+    auto wet = reverberate(send, score.reverbSeconds);
+    fitLength(wet, score);
+    addTo(mix, wet);
+    fadeEnding(wet, score);
+    writeWav(wavPath(output, reverbName), wet, SampleFormat::float32);
+    report(reverbName, wet);
+}
+
 // mix は、終わりのフェードをかける前の音
 void writeMaster(StereoSignal mix, const Score& score, const std::filesystem::path& output) {
     const auto& master = *score.master;
@@ -175,53 +215,39 @@ void writeMaster(StereoSignal mix, const Score& score, const std::filesystem::pa
                 integratedLoudness(mix, loops), truePeakDb(mix, loops), loudnessRange(mix, loops));
 }
 
-} // namespace
-
-void renderScore(const Score& score, const InstrumentStore& instruments, const std::filesystem::path& home,
-                 const std::filesystem::path& output, int jobs) {
-    // 途中で止まらないよう、音源を読み込む前に全トラックの楽器を確かめる
-    for (const auto& track : score.tracks) {
-        instruments.load(track.instrument);
-        for (const auto& [name, instrument] : track.articulations)
-            instruments.load(instrument);
-    }
-    if (score.master && score.master->mp3)
-        requireMp3Encoder();
-    std::filesystem::create_directories(output);
-
-    renderTracks(score, instruments, home, output, jobs);
-
-    // 足す順で丸めが変わらないよう、終わった順ではなく譜面の順に足す
-    StereoSignal mix(samplesToPlay(score));
-    fitLength(mix, score);
-    StereoSignal send(samplesToReverberate(score));
-    for (const auto& track : score.tracks) {
-        auto signal = readAudio(wavPath(output, track.name));
-        addTo(send, signal, static_cast<float>(track.reverb));
-        fitLength(signal, score);
-        addTo(mix, signal);
-        if (score.end) {
-            fadeEnding(signal, score);
-            writeWav(wavPath(output, track.name), signal, SampleFormat::float32);
-        }
-    }
-    if (std::any_of(score.tracks.begin(), score.tracks.end(),
-                    [](const Track& track) { return track.reverb > 0; })) {
-        auto wet = reverberate(send, score.reverbSeconds);
-        fitLength(wet, score);
-        addTo(mix, wet);
-        fadeEnding(wet, score);
-        writeWav(wavPath(output, reverbName), wet, SampleFormat::float32);
-        report(reverbName, wet);
-    }
-    if (score.master)
-        writeMaster(mix, score, output);
-
+// mix は、終わりのフェードをかける前の音
+void writeMix(StereoSignal mix, const Score& score, const std::filesystem::path& output) {
     fadeEnding(mix, score);
     if (const auto peak = peakOf(mix); peak > 0)
         applyGain(mix, juce::Decibels::decibelsToGain(mixPeakDb) / peak);
     writeWav(wavPath(output, mixName), mix, SampleFormat::pcm24);
     report(mixName, mix);
+}
+
+// 途中で止まらないよう、音源を読み込む前に全トラックの楽器を確かめる
+void requireInstruments(const Score& score, const InstrumentStore& instruments) {
+    for (const auto& track : score.tracks) {
+        instruments.load(track.instrument);
+        for (const auto& [name, instrument] : track.articulations)
+            instruments.load(instrument);
+    }
+}
+
+} // namespace
+
+void renderScore(const Score& score, const InstrumentStore& instruments, const std::filesystem::path& home,
+                 const std::filesystem::path& output, int jobs) {
+    requireInstruments(score, instruments);
+    if (score.master && score.master->mp3)
+        requireMp3Encoder();
+    std::filesystem::create_directories(output);
+
+    renderTracks(score, instruments, home, output, jobs);
+    auto [mix, reverbSend] = mixTracks(score, output);
+    addReverb(mix, reverbSend, score, output);
+    if (score.master)
+        writeMaster(mix, score, output);
+    writeMix(std::move(mix), score, output);
 }
 
 } // namespace pipopipo
