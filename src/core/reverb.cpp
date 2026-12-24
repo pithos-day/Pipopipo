@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numbers>
 
 namespace pipopipo {
 namespace {
@@ -17,7 +18,6 @@ constexpr double preDelaySeconds = 0.02;
 constexpr double lowCutHz = 120;
 constexpr double highDamping = 0.25;
 constexpr double diffusion = 0.6;
-constexpr double pi = 3.14159265358979323846;
 
 class Delay {
 public:
@@ -42,7 +42,7 @@ private:
 class InputStage {
 public:
     InputStage(double scale)
-        : lowCut(1 - std::exp(-2 * pi * lowCutHz / sampleRate)), preDelay(preDelaySeconds) {
+        : lowCut(1 - std::exp(-2 * std::numbers::pi * lowCutHz / sampleRate)), preDelay(preDelaySeconds) {
         for (const auto seconds : diffuserSeconds)
             diffusers.emplace_back(seconds * scale);
     }
