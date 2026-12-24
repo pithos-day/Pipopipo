@@ -27,8 +27,10 @@ TEST_CASE("音名を MIDI ノート番号にする") {
     CHECK(parsePitch("Bb5") == 82);
     CHECK(parsePitch("C-1") == 0);
     CHECK(parsePitch("G9") == 127);
-    for (const auto* name : {"", "H4", "C", "C#", "c4", "C10", "G#9", "Cb-1", "C4x"})
+    for (const auto* name : {"", "H4", "C", "C#", "c4", "C10", "G#9", "Cb-1", "C4x"}) {
+        CAPTURE(name);
         CHECK(parsePitch(name) == -1);
+    }
 }
 
 TEST_CASE("譜面を読み込む") {

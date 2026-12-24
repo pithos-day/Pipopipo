@@ -76,6 +76,9 @@ TEST_CASE("半音で長く重なる音だけを挙げる") {
     CHECK(clashes[0].seconds == 1.5);
     CHECK(clashes[0].second.track == "b");
     CHECK(findClashes(notes, 0.1).size() == 2);
+}
+
+TEST_CASE("MIDI ノート番号を音名にする") {
     CHECK(pitchName(73) == "C#5");
 }
 
