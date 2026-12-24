@@ -61,6 +61,13 @@ public:
         return parent.contains(key) ? number(parent[key], path + "." + key, min, max) : fallback;
     }
 
+    int integer(const Json& json, const std::string& path, int min, int max) {
+        const double value = number(json, path, min, max);
+        if (value != std::floor(value))
+            fail(path, "整数ではありません: " + json.dump());
+        return static_cast<int>(value);
+    }
+
     std::string text(const Json& parent, const char* key, const std::string& path) {
         if (!parent.contains(key) || !parent[key].is_string() || parent[key].get<std::string>().empty()) {
             fail(path + "." + key, "空でない文字列が必要です");
@@ -121,9 +128,9 @@ std::optional<Note> readNote(Reader& reader, const Json& json, const std::string
         if (note.pitch < 0)
             reader.fail(at(path, 2), "音名を読めません: " + json[2].dump());
     } else {
-        note.pitch = static_cast<int>(reader.number(json[2], at(path, 2), 0, 127));
+        note.pitch = reader.integer(json[2], at(path, 2), 0, 127);
     }
-    note.velocity = static_cast<int>(reader.number(json[3], at(path, 3), 1, 127));
+    note.velocity = reader.integer(json[3], at(path, 3), 1, 127);
     if (json.size() == 5)
         readNoteOptions(reader, json[4], at(path, 4), track, note);
     return note;

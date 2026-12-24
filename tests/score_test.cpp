@@ -46,6 +46,16 @@ TEST_CASE("譜面の間違いを場所付きですべて報告する") {
     CHECK_THAT(error, ContainsSubstring("tracks[1].cc.1[1]: 拍が前の点より戻って"));
 }
 
+TEST_CASE("音程とベロシティは整数だけを受け付ける") {
+    const auto withNote = [](const std::string& note) {
+        return R"({"tracks": [{"name": "a", "instrument": "x", "notes": [)" + note + "]}]}";
+    };
+    CHECK(scoreErrorOf(withNote("[0.5, 1.5, 60.0, 80.0]")).empty());
+    const auto error = scoreErrorOf(withNote("[0, 1, 60.7, 80.5]"));
+    CHECK_THAT(error, ContainsSubstring("tracks[0].notes[0][2]: 整数ではありません: 60.7"));
+    CHECK_THAT(error, ContainsSubstring("tracks[0].notes[0][3]: 整数ではありません: 80.5"));
+}
+
 TEST_CASE("JSON でない入力と、ファイル名に使えないトラック名を拒む") {
     CHECK_THAT(scoreErrorOf("{"), ContainsSubstring("JSON として読めません"));
     CHECK_THAT(scoreErrorOf("[]"), ContainsSubstring("オブジェクトではありません"));
