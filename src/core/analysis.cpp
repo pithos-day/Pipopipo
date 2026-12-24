@@ -197,19 +197,19 @@ std::vector<double> findClicks(const StereoSignal& signal) {
     if (mono.size() < 3)
         return {};
     std::vector<double> total(mono.size() - 1);
-    const auto bendAt = [&](std::size_t i) {
+    const auto curvatureAt = [&](std::size_t i) {
         return static_cast<double>(mono[i + 2]) - 2 * static_cast<double>(mono[i + 1]) +
                static_cast<double>(mono[i]);
     };
     const auto count = mono.size() - 2;
     for (std::size_t i = 0; i < count; ++i)
-        total[i + 1] = total[i] + bendAt(i) * bendAt(i);
+        total[i + 1] = total[i] + curvatureAt(i) * curvatureAt(i);
     std::set<long> tenths;
     for (std::size_t i = 0; i < count; ++i) {
         const auto from = i > clickWindow / 2 ? i - clickWindow / 2 : 0;
         const auto to = std::min(count, i + clickWindow / 2);
         const double around = std::sqrt((total[to] - total[from]) / clickWindow) + 1e-5;
-        if (std::abs(bendAt(i)) > clickRatio * around)
+        if (std::abs(curvatureAt(i)) > clickRatio * around)
             tenths.insert(std::lround(static_cast<double>(i) / sampleRate * 10));
     }
     std::vector<double> times;
