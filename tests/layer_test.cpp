@@ -36,7 +36,7 @@ std::vector<Layer> layersOf(const std::string& track) {
 double bendAt(const Layer& layer, double seconds) {
     double value = 0;
     for (const auto& event : toMidiEvents(layer, 60))
-        if (event.data[0] == 0xE0 && event.seconds <= seconds)
+        if (event.data[0] == pitchBendStatus && event.seconds <= seconds)
             value = (event.data[1] + event.data[2] * 128 - 8192) / 4096.0;
     return value;
 }
@@ -78,9 +78,9 @@ TEST_CASE("音ごとのベンドは、その音だけに効く") {
     // 次の音が鳴るより前に、ベンドが済んでいる
     bool bent = false;
     for (const auto& event : toMidiEvents(layers[1], 60)) {
-        if (event.data[0] == 0xE0 && event.seconds == 8)
+        if (event.data[0] == pitchBendStatus && event.seconds == 8)
             bent = true;
-        if (event.data[0] == 0x90 && event.data[1] == 67)
+        if (event.data[0] == noteOnStatus && event.data[1] == 67)
             CHECK(bent);
     }
 }

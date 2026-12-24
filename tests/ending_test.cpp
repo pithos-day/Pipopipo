@@ -107,11 +107,11 @@ TEST_CASE("cut は鳴っている音を止め、後の音を捨てる") {
     std::vector<int> offs;
     for (const auto& event : events) {
         CHECK(event.seconds <= 4);
-        CHECK_FALSE((event.data[0] == 0x90 && event.data[1] >= 64));
+        CHECK_FALSE((event.data[0] == noteOnStatus && event.data[1] >= 64));
         if (event.seconds == 4)
             offs.push_back(event.data[0] * 1000 + event.data[1]);
     }
-    CHECK(offs == std::vector<int>{0xB0 * 1000 + 64, 0x80 * 1000 + 60});
+    CHECK(offs == std::vector<int>{controlChangeStatus * 1000 + 64, noteOffStatus * 1000 + 60});
 }
 
 TEST_CASE("終わり方の間違いと、鳴らない音を伝える") {

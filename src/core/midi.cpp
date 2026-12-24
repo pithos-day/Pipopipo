@@ -48,14 +48,14 @@ std::vector<MidiEvent> toMidiEvents(const Layer& layer, const TempoMap& tempo) {
 
     std::vector<Pending> pending;
     for (const auto& note : layer.notes) {
-        pending.push_back({note.start, noteOn, {0x90, byte(note.pitch), byte(note.velocity)}});
-        pending.push_back({note.start + note.length, noteOff, {0x80, byte(note.pitch), 0}});
+        pending.push_back({note.start, noteOn, {noteOnStatus, byte(note.pitch), byte(note.velocity)}});
+        pending.push_back({note.start + note.length, noteOff, {noteOffStatus, byte(note.pitch), 0}});
     }
     for (const auto& [number, curve] : layer.controls) {
         sendCurve(
             {curve}, controlStepBeats, [](double value) { return static_cast<int>(std::lround(value)); },
             [&, id = byte(number)](double beat, int value) {
-                pending.push_back({beat, control, {0xB0, id, byte(value)}});
+                pending.push_back({beat, control, {controlChangeStatus, id, byte(value)}});
             });
     }
     sendCurve(
@@ -65,7 +65,7 @@ std::vector<MidiEvent> toMidiEvents(const Layer& layer, const TempoMap& tempo) {
                             static_cast<int>(std::lround(8192 + semitones / bendRangeSemitones * 8192)));
         },
         [&](double beat, int value) {
-            pending.push_back({beat, control, {0xE0, byte(value & 0x7F), byte(value >> 7)}});
+            pending.push_back({beat, control, {pitchBendStatus, byte(value & 0x7F), byte(value >> 7)}});
         });
     std::stable_sort(pending.begin(), pending.end(), [](const Pending& a, const Pending& b) {
         return std::tie(a.beat, a.order) < std::tie(b.beat, b.order);
@@ -87,17 +87,17 @@ std::vector<MidiEvent> cutEvents(const std::vector<MidiEvent>& events, double se
             break;
         result.push_back(event);
         const auto kind = event.data[0];
-        if (kind == 0x90)
+        if (kind == noteOnStatus)
             sounding.insert(event.data[1]);
-        else if (kind == 0x80)
+        else if (kind == noteOffStatus)
             sounding.erase(event.data[1]);
-        else if (kind == 0xB0 && event.data[1] == sustainPedal)
+        else if (kind == controlChangeStatus && event.data[1] == sustainPedal)
             usesPedal = true;
     }
     if (usesPedal)
-        result.push_back({seconds, {0xB0, sustainPedal, 0}});
+        result.push_back({seconds, {controlChangeStatus, sustainPedal, 0}});
     for (const auto pitch : sounding)
-        result.push_back({seconds, {0x80, pitch, 0}});
+        result.push_back({seconds, {noteOffStatus, pitch, 0}});
     return result;
 }
 

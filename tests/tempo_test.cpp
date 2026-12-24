@@ -71,11 +71,11 @@ TEST_CASE("音、CC、ベンドが同じテンポの変化に従う") {
     const auto score = scoreWith(R"("tempo": [[0, 60], [4, 120]], "sync": [[8, 6.5], [12, 9]], )");
     double noteOn = 0, noteOff = 0, lastBend = 0;
     for (const auto& event : toMidiEvents(splitLayers(score.tracks[0], score.tempo).at(0), score.tempo)) {
-        if (event.data[0] == 0x90)
+        if (event.data[0] == noteOnStatus)
             noteOn = event.seconds;
-        else if (event.data[0] == 0x80)
+        else if (event.data[0] == noteOffStatus)
             noteOff = event.seconds;
-        else if (event.data[0] == 0xE0)
+        else if (event.data[0] == pitchBendStatus)
             lastBend = event.seconds;
     }
     CHECK_THAT(noteOn, WithinAbs(6.5, 1e-9));

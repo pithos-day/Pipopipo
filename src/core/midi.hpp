@@ -9,6 +9,12 @@
 
 namespace pipopipo {
 
+// MidiEvent の data の先頭に入る、イベントの種類 (チャンネル 1)
+inline constexpr std::uint8_t noteOffStatus = 0x80;
+inline constexpr std::uint8_t noteOnStatus = 0x90;
+inline constexpr std::uint8_t controlChangeStatus = 0xB0;
+inline constexpr std::uint8_t pitchBendStatus = 0xE0;
+
 struct MidiEvent {
     double seconds = 0;
     std::array<std::uint8_t, 3> data{};

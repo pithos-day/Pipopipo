@@ -83,7 +83,7 @@ TEST_CASE("同じ時刻では、ノートオフ、CC、ノートオンの順に�
     for (const auto& event : events)
         if (event.seconds == 0.5)
             atHalfSecond.push_back(event.data[0]);
-    CHECK(atHalfSecond == std::vector<int>{0x80, 0xB0, 0x90});
+    CHECK(atHalfSecond == std::vector<int>{noteOffStatus, controlChangeStatus, noteOnStatus});
 }
 
 TEST_CASE("CC を点の間で補間し、端の値を保つ") {
@@ -92,7 +92,7 @@ TEST_CASE("CC を点の間で補間し、端の値を保つ") {
     track.controls[11] = {{2, 0}, {4, 100}};
     std::vector<MidiEvent> controls;
     for (const auto& event : toMidiEvents(splitLayers(track, 60).at(0), 60))
-        if (event.data[0] == 0xB0)
+        if (event.data[0] == controlChangeStatus)
             controls.push_back(event);
     REQUIRE(controls.size() > 10);
     CHECK(controls.front().seconds == 0);
@@ -109,7 +109,7 @@ TEST_CASE("ピッチベンドを 14 ビットの値にして滑らかに送る")
         "notes": [[0, 4, 60, 100]], "bend": [[1, -2], [2, 0], [3, 2]]}]})");
     std::vector<MidiEvent> bends;
     for (const auto& event : toMidiEvents(splitLayers(score.tracks[0], 60).at(0), 60))
-        if (event.data[0] == 0xE0)
+        if (event.data[0] == pitchBendStatus)
             bends.push_back(event);
     const auto valueOf = [](const MidiEvent& event) { return event.data[1] + event.data[2] * 128; };
     REQUIRE(bends.size() > 300);
