@@ -111,7 +111,7 @@ void runInProcesses(const std::vector<std::string>& names, int jobs,
                 kill(child, SIGTERM);
     };
     std::size_t running = 0;
-    for (std::size_t i = 0; i < count && failure.empty(); ++i) {
+    for (std::size_t i = 0; i < count; ++i) {
         const auto child = fork();
         if (child == 0)
             runWorker(*shared, shared->workers[i], names.size(), parent, worker);
