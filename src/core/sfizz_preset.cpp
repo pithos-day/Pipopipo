@@ -93,7 +93,7 @@ template <typename T> std::optional<T> readAt(const std::string& data, std::size
 }
 
 // makeState の並びで、先読みするサンプル数のある位置。sfizz の画面で保存した音色も同じ並び
-std::optional<std::size_t> findPreloadFrames(const std::string& preset) {
+std::optional<std::size_t> findPreloadFramesOffset(const std::string& preset) {
     constexpr std::size_t start = headerSize;
     if (preset.size() < start || preset.compare(8, classId.size(), classId) != 0 ||
         readAt<std::uint64_t>(preset, start) != stateVersion)
@@ -114,7 +114,7 @@ std::string makeSfizzPreset(const std::filesystem::path& sfz) {
 }
 
 std::vector<std::string> presetsForRendering(const std::string& preset) {
-    const auto offset = findPreloadFrames(preset);
+    const auto offset = findPreloadFramesOffset(preset);
     if (!offset)
         return {preset};
     auto full = preset;
