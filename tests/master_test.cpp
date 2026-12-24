@@ -9,6 +9,7 @@
 #include "core/filter.hpp"
 #include "core/loudness.hpp"
 #include "core/master.hpp"
+#include "core/score_reader.hpp"
 #include "score_error.hpp"
 
 using namespace pipopipo;

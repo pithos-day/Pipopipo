@@ -5,6 +5,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "core/analysis.hpp"
+#include "core/score_reader.hpp"
 
 using namespace pipopipo;
 using Catch::Matchers::WithinAbs;

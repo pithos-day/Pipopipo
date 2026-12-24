@@ -2,9 +2,7 @@
 
 #include <map>
 #include <optional>
-#include <stdexcept>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "core/curve.hpp"
@@ -70,13 +68,6 @@ struct Score {
 
     bool loops() const { return end && end->mode == Ending::Mode::loop; }
 };
-
-// 見つかった問題を 1 行に 1 つずつ、すべて並べる。AI がまとめて直せるようにするため
-class ScoreError : public std::runtime_error {
-    using std::runtime_error::runtime_error;
-};
-
-Score parseScore(std::string_view json);
 
 // 音源を鳴らす長さ (秒)。余韻を含む
 double durationSeconds(const Score& score);

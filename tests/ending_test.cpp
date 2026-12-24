@@ -10,6 +10,7 @@
 #include "core/layer.hpp"
 #include "core/midi.hpp"
 #include "core/reverb.hpp"
+#include "core/score_reader.hpp"
 #include "score_error.hpp"
 
 using namespace pipopipo;

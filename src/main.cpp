@@ -10,6 +10,7 @@
 #include "core/instrument.hpp"
 #include "core/pitch.hpp"
 #include "core/score.hpp"
+#include "core/score_reader.hpp"
 #include "core/sfizz_preset.hpp"
 #include "host/checker.hpp"
 #include "host/editor.hpp"

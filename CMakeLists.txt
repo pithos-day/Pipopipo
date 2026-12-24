@@ -32,6 +32,7 @@ add_library(pipopipo_core STATIC
   src/core/pitch.cpp
   src/core/reverb.cpp
   src/core/score.cpp
+  src/core/score_reader.cpp
   src/core/sfizz_preset.cpp
   src/core/signal.cpp
   src/core/tempo.cpp)
