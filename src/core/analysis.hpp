@@ -61,7 +61,4 @@ struct Seam {
 };
 Seam measureSeam(const StereoSignal& signal);
 
-// "C4" の形の音名
-std::string pitchName(int pitch);
-
 } // namespace pipopipo

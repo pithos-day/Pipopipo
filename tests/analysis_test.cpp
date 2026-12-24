@@ -78,10 +78,6 @@ TEST_CASE("半音で長く重なる音だけを挙げる") {
     CHECK(findClashes(notes, 0.1).size() == 2);
 }
 
-TEST_CASE("MIDI ノート番号を音名にする") {
-    CHECK(pitchName(73) == "C#5");
-}
-
 TEST_CASE("くり返しの継ぎ目の段差を測る") {
     StereoSignal signal(static_cast<std::size_t>(sampleRate));
     for (std::size_t i = 0; i < signal.size(); ++i)

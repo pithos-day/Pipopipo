@@ -1,7 +1,6 @@
 #include "core/analysis.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <complex>
 #include <numbers>
@@ -285,11 +284,6 @@ Seam measureSeam(const StereoSignal& signal) {
     seam.dbBefore = levelDb(mono.data() + size - half, half);
     seam.dbAfter = levelDb(mono.data(), half);
     return seam;
-}
-
-std::string pitchName(int pitch) {
-    constexpr std::array names{"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    return names[static_cast<std::size_t>(pitch % 12)] + std::to_string(pitch / 12 - 1);
 }
 
 } // namespace pipopipo

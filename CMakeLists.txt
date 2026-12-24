@@ -29,6 +29,7 @@ add_library(pipopipo_core STATIC
   src/core/loudness.cpp
   src/core/master.cpp
   src/core/midi.cpp
+  src/core/pitch.cpp
   src/core/reverb.cpp
   src/core/score.cpp
   src/core/sfizz_preset.cpp
@@ -77,6 +78,7 @@ if(BUILD_TESTING)
     tests/instrument_test.cpp
     tests/layer_test.cpp
     tests/master_test.cpp
+    tests/pitch_test.cpp
     tests/reverb_test.cpp
     tests/score_test.cpp
     tests/tempo_test.cpp

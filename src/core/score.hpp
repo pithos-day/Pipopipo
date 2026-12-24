@@ -78,9 +78,6 @@ class ScoreError : public std::runtime_error {
 
 Score parseScore(std::string_view json);
 
-// "C4" "F#3" "Bb5" を MIDI ノート番号にする。読めなければ -1
-int parsePitch(std::string_view name);
-
 // 音源を鳴らす長さ (秒)。余韻を含む
 double durationSeconds(const Score& score);
 

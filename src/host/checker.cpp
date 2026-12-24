@@ -14,6 +14,7 @@
 
 #include "core/analysis.hpp"
 #include "core/loudness.hpp"
+#include "core/pitch.hpp"
 #include "host/audio_file.hpp"
 
 namespace pipopipo {
