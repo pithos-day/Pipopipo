@@ -12,6 +12,7 @@
 #include "core/loudness.hpp"
 #include "core/master.hpp"
 #include "core/midi.hpp"
+#include "core/output_files.hpp"
 #include "core/reverb.hpp"
 #include "host/audio_file.hpp"
 #include "host/plugin_host.hpp"
@@ -128,10 +129,6 @@ std::vector<std::size_t> heaviestFirst(const std::vector<Track>& tracks) {
     return order;
 }
 
-std::filesystem::path trackPath(const std::filesystem::path& output, const Track& track) {
-    return output / (track.name + ".wav");
-}
-
 void renderTracks(const Score& score, const InstrumentStore& instruments, const std::filesystem::path& home,
                   const std::filesystem::path& output, int jobs) {
     const auto samples = samplesToPlay(score);
@@ -150,7 +147,7 @@ void renderTracks(const Score& score, const InstrumentStore& instruments, const 
             applyGainAndPan(signal, track);
             fadeLoopTail(signal, score);
             // 残響は、終わり方を付ける前の音から作る必要がある。付けるのは、残響に送った後の親プロセス
-            writeWav(trackPath(output, track), signal, SampleFormat::float32);
+            writeWav(wavPath(output, track.name), signal, SampleFormat::float32);
             fitLength(signal, score);
             fadeEnding(signal, score);
             report(track.name, signal);
@@ -167,12 +164,12 @@ void writeMaster(StereoSignal mix, const Score& score, const std::filesystem::pa
     matchLoudness(mix, master, loops);
     std::string names;
     if (master.flac) {
-        writeFlac(output / "master.flac", mix);
-        names += "master.flac ";
+        writeFlac(output / masterFlacFile, mix);
+        names += std::string(masterFlacFile) + " ";
     }
     if (master.mp3) {
-        writeMp3(output / "master.mp3", mix);
-        names += "master.mp3 ";
+        writeMp3(output / masterMp3File, mix);
+        names += std::string(masterMp3File) + " ";
     }
     std::printf("%s 音量 %.1f LUFS  ピーク %.1f dB  強弱の幅 %.1f dB\n", names.c_str(),
                 integratedLoudness(mix, loops), truePeakDb(mix, loops), loudnessRange(mix, loops));
@@ -199,13 +196,13 @@ void renderScore(const Score& score, const InstrumentStore& instruments, const s
     fitLength(mix, score);
     StereoSignal send(samplesToReverberate(score));
     for (const auto& track : score.tracks) {
-        auto signal = readAudio(trackPath(output, track));
+        auto signal = readAudio(wavPath(output, track.name));
         addTo(send, signal, static_cast<float>(track.reverb));
         fitLength(signal, score);
         addTo(mix, signal);
         if (score.end) {
             fadeEnding(signal, score);
-            writeWav(trackPath(output, track), signal, SampleFormat::float32);
+            writeWav(wavPath(output, track.name), signal, SampleFormat::float32);
         }
     }
     if (std::any_of(score.tracks.begin(), score.tracks.end(),
@@ -214,8 +211,8 @@ void renderScore(const Score& score, const InstrumentStore& instruments, const s
         fitLength(wet, score);
         addTo(mix, wet);
         fadeEnding(wet, score);
-        writeWav(output / "reverb.wav", wet, SampleFormat::float32);
-        report("reverb", wet);
+        writeWav(wavPath(output, reverbName), wet, SampleFormat::float32);
+        report(reverbName, wet);
     }
     if (score.master)
         writeMaster(mix, score, output);
@@ -223,8 +220,8 @@ void renderScore(const Score& score, const InstrumentStore& instruments, const s
     fadeEnding(mix, score);
     if (const auto peak = peakOf(mix); peak > 0)
         applyGain(mix, juce::Decibels::decibelsToGain(mixPeakDb) / peak);
-    writeWav(output / "mix.wav", mix, SampleFormat::pcm24);
-    report("mix", mix);
+    writeWav(wavPath(output, mixName), mix, SampleFormat::pcm24);
+    report(mixName, mix);
 }
 
 } // namespace pipopipo

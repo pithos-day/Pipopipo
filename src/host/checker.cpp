@@ -14,6 +14,7 @@
 
 #include "core/analysis.hpp"
 #include "core/loudness.hpp"
+#include "core/output_files.hpp"
 #include "core/pitch.hpp"
 #include "host/audio_file.hpp"
 
@@ -156,7 +157,7 @@ std::vector<TrackResult> checkTracks(const Score& score, const std::filesystem::
     const auto work = [&] {
         for (auto i = next.fetch_add(1); i < results.size(); i = next.fetch_add(1)) {
             const auto& name = score.tracks[i].name;
-            const auto signal = readAudio(output / (name + ".wav"));
+            const auto signal = readAudio(wavPath(output, name));
             std::vector<PlayedNote> own;
             std::copy_if(notes.begin(), notes.end(), std::back_inserter(own),
                          [&](const PlayedNote& note) { return note.track == name; });
@@ -177,9 +178,10 @@ std::vector<TrackResult> checkTracks(const Score& score, const std::filesystem::
 void checkRender(const Score& score, const std::filesystem::path& output, const CheckOptions& options) {
     // master のない譜面なら、残っている master.flac は前に書き出したもの
     const bool finished =
-        score.master && score.master->flac && std::filesystem::exists(output / "master.flac");
-    const std::string name = finished ? "master.flac" : "mix.wav";
-    const auto song = readAudio(output / name);
+        score.master && score.master->flac && std::filesystem::exists(output / masterFlacFile);
+    const auto path = finished ? output / masterFlacFile : wavPath(output, mixName);
+    const auto name = path.filename().string();
+    const auto song = readAudio(path);
     const auto sections = makeSections(options.sectionStarts, static_cast<double>(song.size()) / sampleRate);
     const auto notes = playedNotes(score);
     const auto tracks = checkTracks(score, output, sections, notes);

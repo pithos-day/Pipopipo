@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "core/layer.hpp"
+#include "core/output_files.hpp"
 #include "core/pitch.hpp"
 
 namespace pipopipo {
@@ -260,8 +261,8 @@ Track readTrack(Reader& reader, const Json& json, const std::string& path) {
         return track;
     track.name = reader.text(json, "name", path);
     // 出力ファイル名になるため
-    if (track.name.find('/') != std::string::npos || track.name.starts_with('.') || track.name == "mix" ||
-        track.name == "reverb")
+    if (track.name.find('/') != std::string::npos || track.name.starts_with('.') || track.name == mixName ||
+        track.name == reverbName)
         reader.fail(path + ".name", "ファイル名に使えない名前です: " + track.name);
     track.instrument = reader.text(json, "instrument", path);
     if (json.contains("articulations"))
