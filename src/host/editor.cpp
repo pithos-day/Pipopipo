@@ -136,8 +136,8 @@ public:
     void closeButtonPressed() override { onCloseButton(); }
 
 private:
-    // yabridge
-    // が画面を埋め込み終える時点はわからないので、開いた直後はしばらく繰り返し、後は動いた時に知らせる
+    // yabridge が画面を埋め込み終える時点はわからないので、開いた直後はしばらく繰り返し、
+    // 後は動いた時に知らせる
     void timerCallback() override {
         const auto position = x11->position();
         if (remainingAnnouncements > 0 || position != announced) {
