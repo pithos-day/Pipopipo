@@ -92,9 +92,9 @@ void printLoudness(const std::string& name, const std::vector<double>& values) {
     std::printf("  %s\n", name.c_str());
 }
 
-void printSong(const Score& score, const std::string& name, const StereoSignal& song, double loudness) {
-    // 仕上げる前の mix.wav には、音量とピークの目標がない
-    const bool finished = name == "master.flac";
+// finished は、song が仕上げた後の音かどうか。仕上げる前の音には、音量とピークの目標がない
+void printSong(const Score& score, const std::string& name, bool finished, const StereoSignal& song,
+               double loudness) {
     const double peak = truePeakDb(song, score.loops());
     const double balance = balanceDb(song);
     const auto clicks = findClicks(song);
@@ -182,7 +182,7 @@ void checkRender(const Score& score, const std::filesystem::path& output, const 
     const auto tracks = checkTracks(score, output, sections, notes);
     const auto loudness = measureLoudness(song, sections, score.loops());
 
-    printSong(score, name, song, loudness.front());
+    printSong(score, name, finished, song, loudness.front());
 
     std::printf("\n音量 (LUFS)\n   全体");
     for (const auto& section : sections)
